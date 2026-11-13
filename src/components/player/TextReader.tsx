@@ -5,6 +5,7 @@ import confetti from 'canvas-confetti';
 import { RetroWindow } from '../ui/RetroWindow';
 import { RetroButton } from '../ui/RetroButton';
 import { RetroBadge } from '../ui/RetroBadge';
+import { RichTextContent } from '../ui/RichTextContent';
 import { BookOpen, Clock, ArrowDownCircle, CheckCircle2, Lock, Sparkles, PauseCircle } from 'lucide-react';
 
 interface TextReaderProps {
@@ -123,44 +124,10 @@ export const TextReader: React.FC<TextReaderProps> = ({
         icon={<BookOpen className="w-4 h-4" />}
       >
         <div className="prose max-w-none space-y-4 text-zinc-900 leading-relaxed font-sans text-sm sm:text-base">
-          {(textContent?.trim() || 'Modul materi literasi belum memiliki uraian teks bacaan.').split('\n\n').map((paragraph, index) => {
-            if (paragraph.startsWith('# ')) {
-              return (
-                <h1
-                  key={index}
-                  className="text-xl sm:text-2xl font-black border-b-2 border-black pb-2 text-black"
-                >
-                  {paragraph.replace('# ', '')}
-                </h1>
-              );
-            }
-            if (paragraph.startsWith('### ')) {
-              return (
-                <h3
-                  key={index}
-                  className="text-base sm:text-lg font-bold bg-[#dfdbd2] px-2 py-1 border-l-4 border-black inline-block text-black"
-                >
-                  {paragraph.replace('### ', '')}
-                </h3>
-              );
-            }
-            if (paragraph.startsWith('* ') || paragraph.startsWith('- ')) {
-              return (
-                <ul key={index} className="list-disc list-inside space-y-1 bg-[#f9f8f4] p-3 border border-black">
-                  {paragraph.split('\n').map((item, i) => (
-                    <li key={i} className="text-sm">
-                      {item.replace(/^[\*\-]\s/, '')}
-                    </li>
-                  ))}
-                </ul>
-              );
-            }
-            return (
-              <p key={index} className="text-justify">
-                {paragraph}
-              </p>
-            );
-          })}
+          <RichTextContent
+            content={textContent}
+            defaultText="Modul materi literasi belum memiliki uraian teks bacaan."
+          />
 
           {/* Bottom Sentinel to verify 100% scroll depth */}
           <div

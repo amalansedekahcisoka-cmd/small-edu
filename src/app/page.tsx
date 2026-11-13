@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { DataProvider } from '@/lib/data/dataProvider';
 import { RetroWindow } from '@/components/ui/RetroWindow';
 import { RetroButton } from '@/components/ui/RetroButton';
-import { LogIn, AlertCircle, Lock, UserCheck, ShieldCheck, Info } from 'lucide-react';
+import { LogIn, AlertCircle, Lock, UserCheck, ShieldCheck, Info, Eye, EyeOff } from 'lucide-react';
 
 function canAccessRoute(role: string, targetPath: string): boolean {
   if (targetPath.startsWith('/admin')) return role === 'admin';
@@ -22,6 +22,7 @@ function LoginForm() {
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
@@ -288,14 +289,26 @@ function LoginForm() {
                   <Lock className="w-3.5 h-3.5" />
                   Kata Sandi:
                 </label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Masukkan kata sandi"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full p-2.5 neo-border-sm bg-white text-sm focus:bg-[#f0fdfa] focus:border-[#008080] focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    placeholder="Masukkan kata sandi"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full p-2.5 pr-10 neo-border-sm bg-white text-sm focus:bg-[#f0fdfa] focus:border-[#008080] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    tabIndex={-1}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-black focus:outline-none transition-colors"
+                    title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-zinc-600" />}
+                  </button>
+                </div>
               </div>
 
               <div className="pt-2">

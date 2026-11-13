@@ -1866,9 +1866,21 @@ export class DataProvider {
     targetClass?: string
   ): BabLearningReport[] {
     const allUsers = this.getUsers().filter((u) => u.role === 'student');
-    const filteredStudents = targetClass && targetClass !== 'ALL'
-      ? allUsers.filter((u) => u.gradeClass === targetClass)
-      : allUsers;
+    const course = this.getCourseById(courseId);
+
+    // Filter siswa yang relevan dengan mata pelajaran ini (berdasarkan targetClasses atau enrolledCourses)
+    let relevantStudents = allUsers;
+    if (course?.targetClasses && course.targetClasses.length > 0) {
+      relevantStudents = allUsers.filter((u) => {
+        if (u.gradeClass && course.targetClasses!.includes(u.gradeClass)) return true;
+        if (u.enrolledCourses?.some((e) => e.courseId === courseId && e.status !== 'rejected')) return true;
+        return false;
+      });
+    }
+
+    const filteredStudents = targetClass && targetClass !== 'ALL' && targetClass !== 'Semua Kelas'
+      ? relevantStudents.filter((u) => u.gradeClass === targetClass)
+      : relevantStudents;
 
     return filteredStudents.map((st) => this.getBabLearningReport(st.id, courseId, babNumber));
   }

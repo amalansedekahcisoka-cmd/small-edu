@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { DataProvider, DEFAULT_STAR_SETTINGS } from '@/lib/data/dataProvider';
 import { FirestoreService } from '@/lib/firebase/firestoreService';
 import { Course, Chapter, ChapterType, Submission, User, CourseStarSettings, Question, JoinRequest } from '@/types';
 import { exportBabReportToExcel } from '@/lib/export/excelExporter';
 import { QuestionBuilderModal } from '@/components/teacher/QuestionBuilderModal';
+import { RichTextToolbar } from '@/components/ui/RichTextToolbar';
 import { RetroWindow } from '@/components/ui/RetroWindow';
 import { RetroButton } from '@/components/ui/RetroButton';
 import { RetroBadge } from '@/components/ui/RetroBadge';
@@ -42,6 +43,7 @@ import {
   Check,
   RefreshCw,
   UserPlus,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuthGuard } from '@/hooks/useAuthGuard';
 
@@ -88,6 +90,9 @@ export default function TeacherDashboard() {
   const [externalUrl, setExternalUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [assignmentPrompt, setAssignmentPrompt] = useState('');
+  const textContentRef = useRef<HTMLTextAreaElement>(null);
+  const assignmentPromptRef = useRef<HTMLTextAreaElement>(null);
+  const [downloadBabMenu, setDownloadBabMenu] = useState<number | null>(null);
 
   // Rentang Waktu Aktif State (Schedule Window)
   const [scheduleEnabled, setScheduleEnabled] = useState<boolean>(false);
@@ -521,13 +526,15 @@ export default function TeacherDashboard() {
         }
       : undefined;
 
+    const isAssignmentItem = modalMode === 'assignment' || itemCategoryInput === 'assignment' || chapterType === 'quiz' || chapterType === 'assignment';
+
     const chapterPayload: Omit<Chapter, 'id'> = {
       courseId: selectedCourse.id,
       title: title.trim(),
       description: description.trim(),
       order_index: Number(nextOrder),
       type: chapterType,
-      passing_grade: Number(passingGrade),
+      passing_grade: isAssignmentItem ? Number(passingGrade) : 0,
       babNumber: Number(babNumberInput),
       babTitle: babTitleInput.trim() || `BAB ${babNumberInput}`,
       ...(subChapterNumInput.trim() ? { subChapterNumber: subChapterNumInput.trim() } : {}),
@@ -540,7 +547,7 @@ export default function TeacherDashboard() {
       ...(chapterType === 'assignment' && assignmentPrompt.trim() ? { assignmentPrompt: assignmentPrompt.trim() } : {}),
       activityRewardPoints: activityRewardPoints.trim() ? Math.max(1, Number(activityRewardPoints)) : undefined,
       ...(scheduleData ? { schedule: scheduleData } : {}),
-      ...(questionsInput.length > 0 ? { questions: questionsInput } : {}),
+      ...(isAssignmentItem && questionsInput.length > 0 ? { questions: questionsInput } : { questions: [] }),
     };
 
     try {
@@ -1041,27 +1048,105 @@ export default function TeacherDashboard() {
 
                           {/* Quick Actions inside this BAB */}
                           <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                              onClick={() => {
-                                if (!selectedCourse) return;
-                                const reports = DataProvider.getClassBabReports(selectedCourse.id, bab.babNumber);
-                                if (reports.length === 0) {
-                                  alert(`Belum ada data nilai peserta didik pada BAB ${bab.babNumber}.`);
-                                  return;
-                                }
-                                exportBabReportToExcel(
-                                  reports,
-                                  selectedCourse.title,
-                                  bab.babTitle,
-                                  user?.name || selectedCourse.teacherName
-                                );
-                              }}
-                              className="px-2.5 py-1 bg-emerald-400 hover:bg-emerald-300 neo-border-sm font-mono text-xs font-bold flex items-center gap-1 text-black shadow-sm"
-                              title="Unduh Rekap Nilai & Capaian Belajar BAB dalam format Excel (.xlsx)"
-                            >
-                              <FileSpreadsheet className="w-3.5 h-3.5" />
-                              <span>Unduh Rekap BAB (Excel)</span>
-                            </button>
+                            {/* Download Excel Button / Dropdown */}
+                            {selectedCourse.targetClasses && selectedCourse.targetClasses.length > 1 ? (
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  onClick={() => setDownloadBabMenu(downloadBabMenu === bab.babNumber ? null : bab.babNumber)}
+                                  className="px-2.5 py-1 bg-emerald-400 hover:bg-emerald-300 neo-border-sm font-mono text-xs font-bold flex items-center gap-1.5 text-black shadow-sm"
+                                  title="Pilih kelas atau unduh semua kelas (dipisahkan per sheet)"
+                                >
+                                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                                  <span>Unduh Rekap BAB (Excel)</span>
+                                  <ChevronDown className="w-3 h-3" />
+                                </button>
+
+                                {downloadBabMenu === bab.babNumber && (
+                                  <>
+                                    <div
+                                      className="fixed inset-0 z-20"
+                                      onClick={() => setDownloadBabMenu(null)}
+                                    />
+                                    <div className="absolute left-0 mt-1 w-64 bg-white neo-border neo-shadow-md z-30 py-1 font-mono text-xs">
+                                      <div className="px-3 py-1.5 border-b border-zinc-200 text-[10px] font-bold text-zinc-500 uppercase">
+                                        Pilihan Rekap Excel:
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setDownloadBabMenu(null);
+                                          const reports = DataProvider.getClassBabReports(selectedCourse.id, bab.babNumber);
+                                          if (reports.length === 0) {
+                                            alert(`Belum ada data nilai peserta didik pada BAB ${bab.babNumber}.`);
+                                            return;
+                                          }
+                                          exportBabReportToExcel(
+                                            reports,
+                                            selectedCourse.title,
+                                            bab.babTitle,
+                                            user?.name || selectedCourse.teacherName,
+                                            'Semua Kelas'
+                                          );
+                                        }}
+                                        className="w-full text-left px-3 py-2 hover:bg-emerald-50 font-bold flex items-center justify-between text-emerald-950 border-b border-zinc-100"
+                                      >
+                                        <span>📊 Semua Kelas (Pisah Sheet)</span>
+                                        <span className="text-[10px] bg-emerald-200 px-1 py-0.5 neo-border-sm">Multi-tab</span>
+                                      </button>
+
+                                      {selectedCourse.targetClasses.map((cls) => (
+                                        <button
+                                          key={cls}
+                                          type="button"
+                                          onClick={() => {
+                                            setDownloadBabMenu(null);
+                                            const reports = DataProvider.getClassBabReports(selectedCourse.id, bab.babNumber, cls);
+                                            if (reports.length === 0) {
+                                              alert(`Belum ada data nilai peserta didik kelas ${cls} pada BAB ${bab.babNumber}.`);
+                                              return;
+                                            }
+                                            exportBabReportToExcel(
+                                              reports,
+                                              selectedCourse.title,
+                                              bab.babTitle,
+                                              user?.name || selectedCourse.teacherName,
+                                              cls
+                                            );
+                                          }}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-zinc-100 text-zinc-800 flex items-center gap-1.5"
+                                        >
+                                          <span>📁 Khusus Kelas {cls}</span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  if (!selectedCourse) return;
+                                  const reports = DataProvider.getClassBabReports(selectedCourse.id, bab.babNumber);
+                                  if (reports.length === 0) {
+                                    alert(`Belum ada data nilai peserta didik pada BAB ${bab.babNumber}.`);
+                                    return;
+                                  }
+                                  exportBabReportToExcel(
+                                    reports,
+                                    selectedCourse.title,
+                                    bab.babTitle,
+                                    user?.name || selectedCourse.teacherName,
+                                    'Semua Kelas'
+                                  );
+                                }}
+                                className="px-2.5 py-1 bg-emerald-400 hover:bg-emerald-300 neo-border-sm font-mono text-xs font-bold flex items-center gap-1 text-black shadow-sm"
+                                title="Unduh Rekap Nilai & Capaian Belajar BAB dalam format Excel (.xlsx)"
+                              >
+                                <FileSpreadsheet className="w-3.5 h-3.5" />
+                                <span>Unduh Rekap BAB (Excel)</span>
+                              </button>
+                            )}
                             <button
                               onClick={() => handleOpenAddSubChapterModal(bab.babNumber, bab.babTitle)}
                               className="px-2.5 py-1 bg-white hover:bg-zinc-100 neo-border-sm font-mono text-xs font-bold flex items-center gap-1"
@@ -1558,14 +1643,23 @@ export default function TeacherDashboard() {
                     {chapterType === 'text' && (
                       <div className="space-y-1">
                         <label className="block font-bold">Ketik Materi Pembelajaran (Teks / Markdown):</label>
+                        <RichTextToolbar
+                          textareaRef={textContentRef}
+                          value={textContent}
+                          onChange={setTextContent}
+                        />
                         <textarea
-                          rows={4}
+                          ref={textContentRef}
+                          rows={6}
                           required
-                          placeholder="Ketikkan materi ajar di sini..."
+                          placeholder="Ketikkan materi ajar di sini... Gunakan tombol format di atas atau tekan Enter untuk membuat paragraf baru."
                           value={textContent}
                           onChange={(e) => setTextContent(e.target.value)}
                           className="w-full p-2.5 neo-border-sm bg-white text-xs font-mono focus:bg-[#fffde6] focus:outline-none leading-relaxed"
                         />
+                        <p className="text-[11px] text-zinc-600 font-sans">
+                          💡 Baris baru (Enter), huruf tebal (<strong>**teks**</strong>), miring (<em>*teks*</em>), dan garis bawah (<u>&lt;u&gt;teks&lt;/u&gt;</u>) akan otomatis tampil rapi di modul bacaan siswa.
+                        </p>
                       </div>
                     )}
 
@@ -1618,13 +1712,19 @@ export default function TeacherDashboard() {
                       <div className="space-y-2 bg-[#f8f9fa] p-2.5 neo-border-sm">
                         <div>
                           <label className="block font-bold mb-1">Instruksi Pengerjaan Tugas untuk Siswa:</label>
+                          <RichTextToolbar
+                            textareaRef={assignmentPromptRef}
+                            value={assignmentPrompt}
+                            onChange={setAssignmentPrompt}
+                          />
                           <textarea
-                            rows={3}
+                            ref={assignmentPromptRef}
+                            rows={4}
                             required
-                            placeholder="Contoh: Buatlah portofolio atau selesaikan lembar kerja di atas..."
+                            placeholder="Contoh: Buatlah portofolio atau selesaikan lembar kerja di atas... Tekan Enter untuk baris baru."
                             value={assignmentPrompt}
                             onChange={(e) => setAssignmentPrompt(e.target.value)}
-                            className="w-full p-2 neo-border-sm bg-white text-xs focus:bg-[#fffde6] focus:outline-none"
+                            className="w-full p-2 neo-border-sm bg-white text-xs focus:bg-[#fffde6] focus:outline-none leading-relaxed"
                           />
                         </div>
 
@@ -1699,102 +1799,164 @@ export default function TeacherDashboard() {
                       )}
                     </div>
 
-                    {/* Target Ketuntasan Belajar (Ditetapkan Fleksibel oleh Guru Mapel) */}
-                    <div className="p-3 bg-[#fff9db] neo-border-sm space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
-                          <span>🎯 Target Ketuntasan Belajar:</span>
-                        </label>
-                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-white neo-border-sm text-amber-950">
-                          Standar: {passingGrade} Poin
-                        </span>
-                      </div>
+                    {/* PENGATURAN KANAN: JIKA PENUGASAN (TARGET KETUNTASAN & BUTIR SOAL) vs SUB-BAB PEMBAHASAN (LITERASI & XP) */}
+                    {(modalMode === 'assignment' || itemCategoryInput === 'assignment' || chapterType === 'quiz' || chapterType === 'assignment') ? (
+                      <>
+                        {/* Target Ketuntasan Belajar (Khusus Penugasan & Kuis) */}
+                        <div className="p-3 bg-[#fff9db] neo-border-sm space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                              <span>🎯 Target Ketuntasan Belajar:</span>
+                            </label>
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-white neo-border-sm text-amber-950">
+                              Standar: {passingGrade} Poin
+                            </span>
+                          </div>
 
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={passingGrade}
-                          onChange={(e) => setPassingGrade(Number(e.target.value))}
-                          className="w-32 p-2 neo-border-sm bg-white text-xs font-mono font-black focus:bg-white focus:outline-none"
-                        />
-                        <span className="text-xs font-mono text-zinc-600">
-                          Poin Standar Ketuntasan (0 - 100)
-                        </span>
-                      </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={passingGrade}
+                              onChange={(e) => setPassingGrade(Number(e.target.value))}
+                              className="w-32 p-2 neo-border-sm bg-white text-xs font-mono font-black focus:bg-white focus:outline-none"
+                            />
+                            <span className="text-xs font-mono text-zinc-600">
+                              Poin Standar Ketuntasan (0 - 100)
+                            </span>
+                          </div>
 
-                      <p className="text-[11px] text-zinc-700 font-sans leading-relaxed">
-                        💡 Ditentukan fleksibel oleh Guru Mapel. Siswa yang memperoleh nilai di bawah batas ini akan diberikan 1x kesempatan ujian remedial, namun alur belajar tetap mengizinkan siswa melangkah ke materi berikutnya setelah ujian diselesaikan.
-                      </p>
-                    </div>
-
-                    {/* Poin Keaktifan (XP) Khusus Bab / Tugas */}
-                    <div className="p-3 bg-[#e8f4fd] neo-border-sm space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
-                          <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-                          <span>Skor / Poin Keaktifan (XP):</span>
-                        </label>
-                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-white neo-border-sm text-blue-800">
-                          {activityRewardPoints ? `⭐ ${activityRewardPoints} XP` : `⭐ ${getDefaultXpForType(chapterType)} XP (DEFAULT)`}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                          <input
-                            type="number"
-                            min="1"
-                            max="1000"
-                            placeholder={`Standar: ${getDefaultXpForType(chapterType)} XP`}
-                            value={activityRewardPoints}
-                            onChange={(e) => setActivityRewardPoints(e.target.value)}
-                            className="w-full p-2 neo-border-sm bg-white text-xs font-mono font-bold focus:bg-[#fffde6] focus:outline-none"
-                          />
-                          <span className="absolute right-3 top-2 text-xs font-mono font-bold text-zinc-400">
-                            XP
-                          </span>
-                        </div>
-                        {activityRewardPoints && (
-                          <button
-                            type="button"
-                            onClick={() => setActivityRewardPoints('')}
-                            className="text-[11px] font-mono font-bold px-2 py-2 bg-zinc-200 hover:bg-zinc-300 neo-border-sm whitespace-nowrap"
-                            title="Kembalikan ke tarif standar mata pelajaran"
-                          >
-                            Reset
-                          </button>
-                        )}
-                      </div>
-
-                      <p className="text-[11px] text-zinc-700 font-sans leading-relaxed">
-                        💡 Siswa otomatis meraih <strong>{activityRewardPoints || getDefaultXpForType(chapterType)} XP</strong> saat menyelesaikan bagian ini. Setiap 100 XP dikonversi menjadi 1 Bintang Prestasi.
-                      </p>
-                    </div>
-
-                    {/* Butir Soal & Ujian (5 Jenis Format Soal) */}
-                    <div className="p-3 bg-[#f3e8ff] neo-border-sm space-y-2">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div>
-                          <label className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
-                            <Sparkles className="w-4 h-4 text-purple-700" />
-                            <span>Butir Soal &amp; Latihan ({questionsInput.length} Terpasang):</span>
-                          </label>
-                          <p className="text-[11px] text-zinc-600 mt-0.5">
-                            PG Tunggal, MCMA, Menjodohkan, Isian, &amp; Uraian (Mode B).
+                          <p className="text-[11px] text-zinc-700 font-sans leading-relaxed">
+                            💡 Ditentukan fleksibel oleh Guru Mapel. Siswa yang memperoleh nilai di bawah batas ini akan diberikan 1x kesempatan ujian remedial.
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsQuestionBuilderOpen(true)}
-                          className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-mono font-bold text-xs neo-border-sm flex items-center gap-1.5 shadow-sm"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>{questionsInput.length > 0 ? 'Edit Butir Soal' : '+ Susun Butir Soal'}</span>
-                        </button>
-                      </div>
-                    </div>
+
+                        {/* Poin Keaktifan (XP) Khusus Bab / Tugas */}
+                        <div className="p-3 bg-[#e8f4fd] neo-border-sm space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                              <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+                              <span>Skor / Poin Keaktifan (XP):</span>
+                            </label>
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-white neo-border-sm text-blue-800">
+                              {activityRewardPoints ? `⭐ ${activityRewardPoints} XP` : `⭐ ${getDefaultXpForType(chapterType)} XP (DEFAULT)`}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                              <input
+                                type="number"
+                                min="1"
+                                max="1000"
+                                placeholder={`Standar: ${getDefaultXpForType(chapterType)} XP`}
+                                value={activityRewardPoints}
+                                onChange={(e) => setActivityRewardPoints(e.target.value)}
+                                className="w-full p-2 neo-border-sm bg-white text-xs font-mono font-bold focus:bg-[#fffde6] focus:outline-none"
+                              />
+                              <span className="absolute right-3 top-2 text-xs font-mono font-bold text-zinc-400">
+                                XP
+                              </span>
+                            </div>
+                            {activityRewardPoints && (
+                              <button
+                                type="button"
+                                onClick={() => setActivityRewardPoints('')}
+                                className="text-[11px] font-mono font-bold px-2 py-2 bg-zinc-200 hover:bg-zinc-300 neo-border-sm whitespace-nowrap"
+                                title="Kembalikan ke tarif standar mata pelajaran"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+
+                          <p className="text-[11px] text-zinc-700 font-sans leading-relaxed">
+                            💡 Siswa otomatis meraih <strong>{activityRewardPoints || getDefaultXpForType(chapterType)} XP</strong> saat menyelesaikan bagian ini. Setiap 100 XP dikonversi menjadi 1 Bintang Prestasi.
+                          </p>
+                        </div>
+
+                        {/* Butir Soal & Ujian (5 Jenis Format Soal) */}
+                        <div className="p-3 bg-[#f3e8ff] neo-border-sm space-y-2">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <div>
+                              <label className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                                <Sparkles className="w-4 h-4 text-purple-700" />
+                                <span>Butir Soal &amp; Latihan ({questionsInput.length} Terpasang):</span>
+                              </label>
+                              <p className="text-[11px] text-zinc-600 mt-0.5">
+                                PG Tunggal, MCMA, Menjodohkan, Isian, &amp; Uraian (Mode B).
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setIsQuestionBuilderOpen(true)}
+                              className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-mono font-bold text-xs neo-border-sm flex items-center gap-1.5 shadow-sm"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>{questionsInput.length > 0 ? 'Edit Butir Soal' : '+ Susun Butir Soal'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {/* Poin Keaktifan (XP) Mempelajari Materi Sub-Bab */}
+                        <div className="p-3 bg-[#e8f4fd] neo-border-sm space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                              <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+                              <span>Skor / Poin Keaktifan (XP):</span>
+                            </label>
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-white neo-border-sm text-blue-800">
+                              {activityRewardPoints ? `⭐ ${activityRewardPoints} XP` : `⭐ ${getDefaultXpForType(chapterType)} XP (DEFAULT)`}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                              <input
+                                type="number"
+                                min="1"
+                                max="1000"
+                                placeholder={`Standar: ${getDefaultXpForType(chapterType)} XP`}
+                                value={activityRewardPoints}
+                                onChange={(e) => setActivityRewardPoints(e.target.value)}
+                                className="w-full p-2 neo-border-sm bg-white text-xs font-mono font-bold focus:bg-[#fffde6] focus:outline-none"
+                              />
+                              <span className="absolute right-3 top-2 text-xs font-mono font-bold text-zinc-400">
+                                XP
+                              </span>
+                            </div>
+                            {activityRewardPoints && (
+                              <button
+                                type="button"
+                                onClick={() => setActivityRewardPoints('')}
+                                className="text-[11px] font-mono font-bold px-2 py-2 bg-zinc-200 hover:bg-zinc-300 neo-border-sm whitespace-nowrap"
+                                title="Kembalikan ke tarif standar mata pelajaran"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+
+                          <p className="text-[11px] text-zinc-700 font-sans leading-relaxed">
+                            💡 Siswa otomatis meraih <strong>{activityRewardPoints || getDefaultXpForType(chapterType)} XP</strong> saat menyelesaikan bagian materi literasi ini. Setiap 100 XP dikonversi menjadi 1 Bintang Prestasi.
+                          </p>
+                        </div>
+
+                        {/* Banner Informatif: Sub-Bab Pembahasan Bebas Nilai / Butir Soal */}
+                        <div className="p-3 bg-[#e6f4ea] neo-border-sm space-y-1.5 text-xs font-mono text-emerald-950">
+                          <div className="font-bold flex items-center gap-1.5 text-emerald-800">
+                            <BookOpen className="w-4 h-4 text-emerald-700" />
+                            <span>Fokus Literasi &amp; Pemahaman Materi</span>
+                          </div>
+                          <p className="text-[11px] text-zinc-700 font-sans leading-relaxed">
+                            Pada <strong>Sub-Bab Pembahasan</strong>, siswa fokus mendalami materi pembelajaran (membaca modul, menyimak video, dll). Butir soal evaluasi dan target ketuntasan nilai difokuskan pada <strong>Penugasan Siswa / Tugas Bab</strong>.
+                          </p>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 

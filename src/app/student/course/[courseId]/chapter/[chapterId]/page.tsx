@@ -12,6 +12,7 @@ import { ExamRunner } from '@/components/quiz/ExamRunner';
 import { RetroWindow } from '@/components/ui/RetroWindow';
 import { RetroButton } from '@/components/ui/RetroButton';
 import { RetroBadge } from '@/components/ui/RetroBadge';
+import { RichTextContent } from '@/components/ui/RichTextContent';
 import {
   ArrowLeft,
   Lock,
@@ -783,9 +784,9 @@ export default function ChapterViewPage() {
           <div className="space-y-6">
             <div className="bg-[#f0f9f9] neo-border-sm p-4 space-y-2">
               <h3 className="font-bold text-base">Instruksi Tugas dari Guru:</h3>
-              <p className="text-sm font-sans text-zinc-800 leading-relaxed">
-                {chapter.assignmentPrompt}
-              </p>
+              <div className="text-sm font-sans text-zinc-800 leading-relaxed">
+                <RichTextContent content={chapter.assignmentPrompt} defaultText="Belum ada instruksi tugas tertulis." />
+              </div>
               <div className="text-xs font-mono text-zinc-600 pt-1">
                 Standar Kelulusan: Nilai minimal {chapter.passing_grade || 75} setelah dinilai oleh
                 Guru.

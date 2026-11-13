@@ -6,7 +6,7 @@ import { DataProvider } from '@/lib/data/dataProvider';
 import { Course, ClassRoom } from '@/types';
 import { RetroWindow } from '@/components/ui/RetroWindow';
 import { RetroButton } from '@/components/ui/RetroButton';
-import { UserPlus, ArrowLeft, CheckCircle2, AlertCircle, Sparkles, BookOpen, UserCheck, ShieldCheck, School } from 'lucide-react';
+import { UserPlus, ArrowLeft, CheckCircle2, AlertCircle, Sparkles, BookOpen, UserCheck, ShieldCheck, School, Eye, EyeOff } from 'lucide-react';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -15,6 +15,8 @@ export default function RegisterPage() {
   const [nisn, setNisn] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [gradeClass, setGradeClass] = useState('');
   const [joinCode, setJoinCode] = useState('');
 
@@ -348,27 +350,49 @@ export default function RegisterPage() {
                     <label className="block text-xs font-mono font-bold text-zinc-700 mb-1">
                       KATA SANDI BARU *
                     </label>
-                    <input
-                      type="password"
-                      required
-                      placeholder="Min. 6 karakter"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full p-2.5 neo-border-sm bg-white text-sm font-mono focus:bg-[#f0fdfa] focus:border-[#008080] focus:outline-none"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        placeholder="Min. 6 karakter"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full p-2.5 pr-10 neo-border-sm bg-white text-sm font-mono focus:bg-[#f0fdfa] focus:border-[#008080] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        tabIndex={-1}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-black focus:outline-none"
+                        title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-zinc-600" />}
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-mono font-bold text-zinc-700 mb-1">
                       ULANGI KATA SANDI *
                     </label>
-                    <input
-                      type="password"
-                      required
-                      placeholder="Ketik ulang sandi"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full p-2.5 neo-border-sm bg-white text-sm font-mono focus:bg-[#f0fdfa] focus:border-[#008080] focus:outline-none"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        required
+                        placeholder="Ketik ulang sandi"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        className="w-full p-2.5 pr-10 neo-border-sm bg-white text-sm font-mono focus:bg-[#f0fdfa] focus:border-[#008080] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        tabIndex={-1}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-black focus:outline-none"
+                        title={showConfirmPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                      >
+                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-zinc-600" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
