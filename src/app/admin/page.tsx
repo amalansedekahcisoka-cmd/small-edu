@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { DataProvider } from '@/lib/data/dataProvider';
 import { User, ClassRoom } from '@/types';
@@ -22,6 +22,9 @@ import {
   Edit,
   X,
   RotateCcw,
+  Search,
+  Filter,
+  ArrowUpDown,
 } from 'lucide-react';
 
 function AdminContent() {
@@ -59,6 +62,11 @@ function AdminContent() {
   const [editingTeacher, setEditingTeacher] = useState<User | null>(null);
   const [editingStudent, setEditingStudent] = useState<User | null>(null);
   const [editingClass, setEditingClass] = useState<ClassRoom | null>(null);
+
+  // Filter, Pencarian, & Sortir Siswa
+  const [studentClassFilter, setStudentClassFilter] = useState('ALL');
+  const [studentSearchQuery, setStudentSearchQuery] = useState('');
+  const [studentSortBy, setStudentSortBy] = useState<'class' | 'name-asc' | 'name-desc' | 'nisn'>('class');
 
   // State Modal Konfirmasi Hapus Retro
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -143,6 +151,52 @@ function AdminContent() {
   // Filtered Users
   const teachers = users.filter((u) => u.role === 'teacher');
   const students = users.filter((u) => u.role === 'student');
+
+  // Daftar kelas unik gabungan dari master kelas & siswa terdaftar
+  const studentClassList = useMemo(() => {
+    const set = new Set<string>();
+    classes.forEach((c) => {
+      if (c.name) set.add(c.name.trim());
+    });
+    students.forEach((s) => {
+      if (s.gradeClass) set.add(s.gradeClass.trim());
+    });
+    return Array.from(set).sort();
+  }, [classes, students]);
+
+  // Hasil filter dan sortir siswa
+  const filteredStudents = useMemo(() => {
+    const q = studentSearchQuery.toLowerCase().trim();
+    return students
+      .filter((s) => {
+        const matchesClass =
+          studentClassFilter === 'ALL' || (s.gradeClass || '').trim().toLowerCase() === studentClassFilter.toLowerCase();
+        const matchesSearch =
+          !q ||
+          (s.name || '').toLowerCase().includes(q) ||
+          (s.nisn_nip || '').toLowerCase().includes(q) ||
+          (s.email || '').toLowerCase().includes(q) ||
+          (s.gradeClass || '').toLowerCase().includes(q);
+        return matchesClass && matchesSearch;
+      })
+      .sort((a, b) => {
+        if (studentSortBy === 'class') {
+          const cComp = (a.gradeClass || '').localeCompare(b.gradeClass || '', 'id');
+          if (cComp !== 0) return cComp;
+          return (a.name || '').localeCompare(b.name || '', 'id');
+        }
+        if (studentSortBy === 'name-asc') {
+          return (a.name || '').localeCompare(b.name || '', 'id');
+        }
+        if (studentSortBy === 'name-desc') {
+          return (b.name || '').localeCompare(a.name || '', 'id');
+        }
+        if (studentSortBy === 'nisn') {
+          return (a.nisn_nip || '').localeCompare(b.nisn_nip || '', 'id');
+        }
+        return 0;
+      });
+  }, [students, studentClassFilter, studentSearchQuery, studentSortBy]);
 
   // Hitung jumlah siswa per kelas untuk grafik
   const classDistribution = classes.map((c) => {
@@ -861,81 +915,177 @@ function AdminContent() {
               headerColor="navy"
               icon={<Users className="w-4 h-4 text-yellow-300" />}
             >
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs font-mono neo-border">
-                  <thead className="bg-[#dfdbd2] border-b-2 border-black">
-                    <tr>
-                      <th className="p-2.5">Nama Siswa</th>
-                      <th className="p-2.5">Kelas</th>
-                      <th className="p-2.5">Email</th>
-                      <th className="p-2.5">NISN (Password)</th>
-                      <th className="p-2.5">Status Sandi</th>
-                      <th className="p-2.5 text-center">Aksi (Reset / Edit / Hapus)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {students.map((s, idx) => (
-                      <tr
-                        key={s.id}
-                        className={`border-b border-black ${
-                          idx % 2 === 0 ? 'bg-white' : 'bg-[#fcfaf5]'
-                        }`}
-                      >
-                        <td className="p-2.5 font-bold text-black">{s.name}</td>
-                        <td className="p-2.5 font-bold text-blue-800">{s.gradeClass}</td>
-                        <td className="p-2.5 text-zinc-600">{s.email}</td>
-                        <td className="p-2.5 font-bold">{s.password || s.nisn_nip || '-'}</td>
-                        <td className="p-2.5">
-                          {s.mustChangePassword ? (
-                            <span className="bg-amber-100 text-amber-900 px-1.5 py-0.5 border border-amber-400 font-bold">
-                              Wajib Ganti
-                            </span>
-                          ) : (
-                            <span className="bg-emerald-100 text-emerald-900 px-1.5 py-0.5 border border-emerald-400 font-bold">
-                              Aktif
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-2.5 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenResetPassword(s)}
-                              className="p-1 neo-border-sm bg-[#fdcb6e] hover:bg-[#e1b12c] text-black font-bold"
-                              title="Reset Sandi ke NISN Awal"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingStudent(s)}
-                              className="p-1 neo-border-sm bg-[#008080] hover:bg-[#006666] text-white font-bold"
-                              title="Ubah Data Siswa"
-                            >
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteStudent(s)}
-                              className="p-1 neo-border-sm bg-[#ff7675] hover:bg-red-600 text-white font-bold"
-                              title="Hapus Siswa"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+              <div className="space-y-3">
+                {/* Toolbar Filter, Sortir & Pencarian Siswa */}
+                <div className="bg-[#f0f0ee] p-2.5 neo-border-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 text-xs font-mono">
+                  {/* Filter Kelas */}
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[190px]">
+                    <span className="font-bold whitespace-nowrap text-zinc-700 flex items-center gap-1">
+                      <Filter className="w-3.5 h-3.5 text-[#008080]" />
+                      Kelas:
+                    </span>
+                    <select
+                      value={studentClassFilter}
+                      onChange={(e) => setStudentClassFilter(e.target.value)}
+                      className="p-1.5 neo-border-sm bg-white font-bold w-full focus:outline-none focus:bg-[#fffde6]"
+                    >
+                      <option value="ALL">Semua Kelas ({students.length})</option>
+                      {studentClassList.map((cls) => {
+                        const count = students.filter((s) => (s.gradeClass || '').trim() === cls).length;
+                        return (
+                          <option key={cls} value={cls}>
+                            Kelas {cls} ({count})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
 
-                    {students.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="p-6 text-center text-zinc-500">
-                          Belum ada siswa yang didaftarkan.
-                        </td>
-                      </tr>
+                  {/* Pengurutan (Sort) */}
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[180px]">
+                    <span className="font-bold whitespace-nowrap text-zinc-700 flex items-center gap-1">
+                      <ArrowUpDown className="w-3.5 h-3.5 text-zinc-600" />
+                      Urutkan:
+                    </span>
+                    <select
+                      value={studentSortBy}
+                      onChange={(e) => setStudentSortBy(e.target.value as any)}
+                      className="p-1.5 neo-border-sm bg-white font-bold w-full focus:outline-none focus:bg-[#fffde6]"
+                    >
+                      <option value="class">Per Kelas (A-Z)</option>
+                      <option value="name-asc">Nama Siswa (A - Z)</option>
+                      <option value="name-desc">Nama Siswa (Z - A)</option>
+                      <option value="nisn">Nomor NISN</option>
+                    </select>
+                  </div>
+
+                  {/* Input Cari */}
+                  <div className="relative flex-1 min-w-[170px]">
+                    <input
+                      type="text"
+                      placeholder="Cari Nama / NISN..."
+                      value={studentSearchQuery}
+                      onChange={(e) => setStudentSearchQuery(e.target.value)}
+                      className="w-full p-1.5 pl-7 neo-border-sm bg-white focus:outline-none focus:bg-[#fffde6]"
+                    />
+                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2 top-1/2 -translate-y-1/2" />
+                    {studentSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setStudentSearchQuery('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-black font-black"
+                      >
+                        ×
+                      </button>
                     )}
-                  </tbody>
-                </table>
+                  </div>
+                </div>
+
+                {/* Status Bar */}
+                <div className="flex items-center justify-between text-[11px] font-mono px-1 text-zinc-600">
+                  <span>
+                    Menampilkan <strong>{filteredStudents.length}</strong> dari total <strong>{students.length}</strong> siswa
+                    {studentClassFilter !== 'ALL' && <span className="ml-1 text-blue-800 font-bold">[Kelas {studentClassFilter}]</span>}
+                    {studentSearchQuery && <span className="ml-1 text-amber-800 font-bold">[Cari: &quot;{studentSearchQuery}&quot;]</span>}
+                  </span>
+                  {(studentClassFilter !== 'ALL' || studentSearchQuery) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudentClassFilter('ALL');
+                        setStudentSearchQuery('');
+                      }}
+                      className="text-xs text-red-600 underline hover:font-bold"
+                    >
+                      Reset Filter
+                    </button>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs font-mono neo-border">
+                    <thead className="bg-[#dfdbd2] border-b-2 border-black">
+                      <tr>
+                        <th className="p-2.5">No</th>
+                        <th className="p-2.5">Nama Siswa</th>
+                        <th className="p-2.5">Kelas</th>
+                        <th className="p-2.5">Email</th>
+                        <th className="p-2.5">NISN (Password)</th>
+                        <th className="p-2.5">Status Sandi</th>
+                        <th className="p-2.5 text-center">Aksi (Reset / Edit / Hapus)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredStudents.map((s, idx) => (
+                        <tr
+                          key={s.id}
+                          className={`border-b border-black ${
+                            idx % 2 === 0 ? 'bg-white' : 'bg-[#fcfaf5]'
+                          }`}
+                        >
+                          <td className="p-2.5 text-zinc-500 font-bold">{idx + 1}</td>
+                          <td className="p-2.5 font-bold text-black">{s.name}</td>
+                          <td className="p-2.5 font-bold text-blue-800">
+                            <span className="px-1.5 py-0.5 bg-blue-50 border border-blue-300">
+                              {s.gradeClass || '-'}
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-zinc-600">{s.email}</td>
+                          <td className="p-2.5 font-bold">{s.password || s.nisn_nip || '-'}</td>
+                          <td className="p-2.5">
+                            {s.mustChangePassword ? (
+                              <span className="bg-amber-100 text-amber-900 px-1.5 py-0.5 border border-amber-400 font-bold">
+                                Wajib Ganti
+                              </span>
+                            ) : (
+                              <span className="bg-emerald-100 text-emerald-900 px-1.5 py-0.5 border border-emerald-400 font-bold">
+                                Aktif
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenResetPassword(s)}
+                                className="p-1 neo-border-sm bg-[#fdcb6e] hover:bg-[#e1b12c] text-black font-bold"
+                                title="Reset Sandi ke NISN Awal"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingStudent(s)}
+                                className="p-1 neo-border-sm bg-[#008080] hover:bg-[#006666] text-white font-bold"
+                                title="Ubah Data Siswa"
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteStudent(s)}
+                                className="p-1 neo-border-sm bg-[#ff7675] hover:bg-red-600 text-white font-bold"
+                                title="Hapus Siswa"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+
+                      {filteredStudents.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="p-8 text-center text-zinc-500 font-mono">
+                            {students.length === 0
+                              ? 'Belum ada siswa yang didaftarkan.'
+                              : 'Tidak ada data siswa yang cocok dengan filter kelas atau pencarian.'}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </RetroWindow>
           </div>

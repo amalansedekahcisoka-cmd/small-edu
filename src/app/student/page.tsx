@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DataProvider } from '@/lib/data/dataProvider';
-import { checkSequentialAccess } from '@/lib/engine/sequential';
+import { checkSequentialAccess, getChapterScheduleStatus } from '@/lib/engine/sequential';
 import { User, Course, Chapter, UserCourseProgress, BabLearningReport } from '@/types';
 import { BabReportPdfModal } from '@/components/report/BabReportPdfModal';
 import { RetroWindow } from '@/components/ui/RetroWindow';
@@ -31,6 +31,10 @@ import {
   Printer,
   Plus,
   UserPlus,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
+  Check,
 } from 'lucide-react';
 
 export default function StudentDashboard() {
@@ -55,6 +59,107 @@ export default function StudentDashboard() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinSuccessMsg, setJoinSuccessMsg] = useState<string | null>(null);
   const [isSubmittingJoin, setIsSubmittingJoin] = useState(false);
+
+  // State Accordion / Collapsible untuk Guru Pengampu
+  const [collapsedTeachers, setCollapsedTeachers] = useState<Record<string, boolean>>({});
+
+  const toggleTeacherCollapse = (teacherName: string) => {
+    setCollapsedTeachers((prev) => ({
+      ...prev,
+      [teacherName]: prev[teacherName] !== undefined ? !prev[teacherName] : false,
+    }));
+  };
+
+  // Pengelompokan Guru & Pemindaian Tugas Belum Selesai Lintas Mata Pelajaran
+  const teacherCourseGroups = useMemo(() => {
+    if (!user || availableCourses.length === 0) return [];
+
+    const teacherMap = new Map<
+      string,
+      {
+        course: Course;
+        tasks: {
+          id: string;
+          chapterTitle: string;
+          babNumber: number;
+          babTitle: string;
+          type: string;
+          isAssignment: boolean;
+          isOverdue: boolean;
+          deadlineFormatted?: string;
+          isRemedial: boolean;
+          remedialScore?: number;
+          passingGrade?: number;
+          isPendingGrading: boolean;
+        }[];
+        isCompletedAll: boolean;
+      }[]
+    >();
+
+    availableCourses.forEach((c) => {
+      const cChapters = DataProvider.getChapters(c.id);
+      const cProgress = DataProvider.getUserProgress(user.id, c.id);
+      const teacher = (c.teacherName || 'Guru Pengampu').trim();
+
+      const courseTasks: any[] = [];
+      let allDone = true;
+
+      cChapters.forEach((ch) => {
+        const chProg = cProgress?.chapters?.[ch.id];
+        const isDone = !!chProg?.is_completed;
+        const isWaitingGrading = chProg?.status === 'waiting_grading';
+        const isRemedial = !!chProg?.remedialAllowed;
+
+        if (!isDone || isWaitingGrading || isRemedial) {
+          allDone = false;
+          // Cek apakah bab ini bisa diakses saat ini
+          const seq = checkSequentialAccess(ch, cChapters, cProgress);
+          if (seq.canAccess || isRemedial || isWaitingGrading) {
+            const sched = getChapterScheduleStatus(ch);
+            const isAssignment =
+              ch.type === 'assignment' || ch.type === 'quiz' || ch.itemCategory === 'assignment';
+
+            courseTasks.push({
+              id: ch.id,
+              chapterTitle: ch.title,
+              babNumber: ch.babNumber || 1,
+              babTitle: ch.babTitle || `BAB ${ch.babNumber || 1}`,
+              type: ch.type,
+              isAssignment,
+              isOverdue: sched.isOverdue,
+              deadlineFormatted: sched.hasSchedule ? sched.endDateFormatted : undefined,
+              isRemedial,
+              remedialScore: chProg?.score,
+              passingGrade: ch.passing_grade || 75,
+              isPendingGrading: isWaitingGrading,
+            });
+          }
+        }
+      });
+
+      if (!teacherMap.has(teacher)) {
+        teacherMap.set(teacher, []);
+      }
+      teacherMap.get(teacher)!.push({
+        course: c,
+        tasks: courseTasks,
+        isCompletedAll: allDone && cChapters.length > 0,
+      });
+    });
+
+    return Array.from(teacherMap.entries()).map(([teacherName, courses]) => {
+      const totalTasks = courses.reduce((sum, item) => sum + item.tasks.length, 0);
+      return {
+        teacherName,
+        courses,
+        totalTasks,
+      };
+    });
+  }, [user, availableCourses]);
+
+  const totalAllPendingTasks = useMemo(() => {
+    return teacherCourseGroups.reduce((sum, tg) => sum + tg.totalTasks, 0);
+  }, [teacherCourseGroups]);
 
   const loadDashboard = async () => {
     let currentUser = DataProvider.getCurrentUser();
@@ -447,6 +552,190 @@ export default function StudentDashboard() {
           </div>
         </div>
       </div>
+
+      {/* ── PANEL AGENDA TUGAS & FOKUS BELAJAR SISWA (SEMUA MAPEL & GURU) ── */}
+      {availableCourses.length > 0 && (
+        <RetroWindow
+          title="AGENDA BELAJAR: TUGAS & MATERI MENUNGGU PENGERJAAN"
+          headerColor="mustard"
+          icon={<ClipboardList className="w-4 h-4 text-black" />}
+        >
+          <div className="space-y-4">
+            {/* Header Deskripsi Ringkas & Counter */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b-2 border-black font-mono text-xs">
+              <div>
+                <p className="font-bold text-black text-sm">
+                  Daftar Tugas Belum Selesai (Lintas Mata Pelajaran)
+                </p>
+                <p className="text-[11px] text-zinc-600 font-sans">
+                  Selesaikan tugas yang sudah terbuka di bawah ini agar materi berikutnya dapat dibuka.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className={`px-2.5 py-1 neo-border-sm font-bold text-xs ${
+                    totalAllPendingTasks > 0
+                      ? 'bg-[#ff7675] text-white animate-pulse'
+                      : 'bg-[#79f2c0] text-emerald-950'
+                  }`}
+                >
+                  {totalAllPendingTasks > 0
+                    ? `⚠️ ${totalAllPendingTasks} Tugas Menunggu`
+                    : '✓ Semua Tugas Tuntas'}
+                </span>
+              </div>
+            </div>
+
+            {/* Jika 100% semua mapel telah tuntas */}
+            {totalAllPendingTasks === 0 ? (
+              <div className="p-4 bg-[#f0fdf4] neo-border-sm flex items-center gap-3 font-mono text-xs text-emerald-950">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div>
+                  <p className="font-bold text-sm">Luar Biasa! Semua Tugas Telah Kamu Selesaikan</p>
+                  <p className="text-zinc-600 text-[11px] font-sans">
+                    Tidak ada tugas atau kuis yang tertunda dari seluruh mata pelajaran yang kamu ikuti saat ini.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              /* Daftar Kelompok Guru (Mendukung 1 Guru Mengampu Banyak Mapel dengan Collapsible) */
+              <div className="space-y-3">
+                {teacherCourseGroups.map((tg) => {
+                  const isCollapsed =
+                    collapsedTeachers[tg.teacherName] !== undefined
+                      ? collapsedTeachers[tg.teacherName]
+                      : tg.totalTasks === 0;
+
+                  return (
+                    <div key={tg.teacherName} className="neo-border-sm bg-white overflow-hidden">
+                      {/* Teacher Collapsible Bar */}
+                      <button
+                        type="button"
+                        onClick={() => toggleTeacherCollapse(tg.teacherName)}
+                        className="w-full p-2.5 bg-[#dfdbd2] hover:bg-[#d5d0c5] border-b-2 border-black flex items-center justify-between gap-2 text-left transition-colors font-mono"
+                      >
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-black text-xs sm:text-sm">
+                            👨‍🏫 Guru Pengampu: <u>{tg.teacherName}</u>
+                          </span>
+                          <span className="text-[10px] bg-white px-1.5 py-0.5 neo-border-sm text-zinc-700 font-bold">
+                            {tg.courses.length} Mapel Diajar
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 neo-border-sm ${
+                              tg.totalTasks > 0
+                                ? 'bg-amber-300 text-amber-950'
+                                : 'bg-emerald-200 text-emerald-950'
+                            }`}
+                          >
+                            {tg.totalTasks > 0 ? `${tg.totalTasks} Tugas Menunggu` : 'Tuntas ✓'}
+                          </span>
+                          {isCollapsed ? (
+                            <ChevronDown className="w-4 h-4 text-black" />
+                          ) : (
+                            <ChevronUp className="w-4 h-4 text-black" />
+                          )}
+                        </div>
+                      </button>
+
+                      {/* Konten Daftar Mapel & Tugas Guru Ini */}
+                      {!isCollapsed && (
+                        <div className="p-3 space-y-3 bg-[#faf9f5]">
+                          {tg.courses.map(({ course: c, tasks, isCompletedAll }) => (
+                            <div
+                              key={c.id}
+                              className="bg-white neo-border-sm p-3 space-y-2 font-mono text-xs"
+                            >
+                              {/* Header Mapel */}
+                              <div className="flex items-center justify-between flex-wrap gap-2 pb-1.5 border-b border-zinc-200">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-xs uppercase px-2 py-0.5 bg-[#008080] text-white">
+                                    {c.subject || 'MAPEL'}
+                                  </span>
+                                  <span className="font-black text-black text-xs sm:text-sm">
+                                    {c.title}
+                                  </span>
+                                </div>
+                                {isCompletedAll && (
+                                  <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 neo-border-sm flex items-center gap-1">
+                                    <Check className="w-3 h-3" /> Mapel Tuntas
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Daftar Tugas pada Mapel Ini */}
+                              {tasks.length === 0 ? (
+                                <p className="text-[11px] text-zinc-500 font-sans italic py-1">
+                                  ✓ Tidak ada tugas tertunda pada mata pelajaran ini.
+                                </p>
+                              ) : (
+                                <div className="space-y-1.5 pt-1">
+                                  {tasks.map((task) => (
+                                    <div
+                                      key={task.id}
+                                      className="p-2.5 bg-[#fffde6] neo-border-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5"
+                                    >
+                                      <div className="space-y-1 flex-1">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span className="text-[10px] font-bold px-1.5 py-0.5 bg-black text-white">
+                                            {task.babTitle}
+                                          </span>
+                                          {task.isOverdue && (
+                                            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-red-600 text-white animate-pulse">
+                                              TERLEWAT DEADLINE
+                                            </span>
+                                          )}
+                                          {task.deadlineFormatted && !task.isOverdue && (
+                                            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-200 text-amber-950 flex items-center gap-1">
+                                              <Clock className="w-3 h-3 text-amber-800" />
+                                              Batas: {task.deadlineFormatted}
+                                            </span>
+                                          )}
+                                          {task.isRemedial && (
+                                            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-600 text-white">
+                                              REMEDIAL DIPERLUKAN (Skor: {task.remedialScore} / Target: {task.passingGrade})
+                                            </span>
+                                          )}
+                                          {task.isPendingGrading && (
+                                            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-purple-200 text-purple-900">
+                                              MENUNGGU KOREKSI GURU
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <p className="font-bold text-xs sm:text-sm text-black">
+                                          {task.chapterTitle}
+                                        </p>
+                                      </div>
+
+                                      <div className="shrink-0 self-end sm:self-center">
+                                        <Link
+                                          href={`/student/course/${c.id}/chapter/${task.id}`}
+                                          className="px-3 py-1.5 bg-[#ffde59] hover:bg-yellow-400 neo-border-sm font-bold text-xs flex items-center gap-1 text-black shadow-xs transition-colors whitespace-nowrap"
+                                        >
+                                          <span>{task.isRemedial ? 'Ujian Remedial' : 'Kerjakan Tugas'}</span>
+                                          <ArrowRight className="w-3.5 h-3.5" />
+                                        </Link>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </RetroWindow>
+      )}
 
       {/* Multi-Course Selector & Tombol Gabung Kelas Baru */}
       <div className="space-y-2">
