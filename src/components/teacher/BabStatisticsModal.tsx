@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { BabLearningReport } from '@/types';
 import { RetroWindow } from '../ui/RetroWindow';
 import { RetroButton } from '../ui/RetroButton';
@@ -15,6 +16,7 @@ import {
   ChevronUp,
   BookOpen,
   ClipboardCheck,
+  Printer,
   X,
 } from 'lucide-react';
 
@@ -35,7 +37,6 @@ interface ItemStat {
   completedCount: number;
   totalStudents: number;
   percentage: number;
-  avgTaskScore: number;
 }
 
 interface ClassStatSummary {
@@ -46,7 +47,6 @@ interface ClassStatSummary {
   xpOver100Count: number;
   xpOver100Pct: number;
   avgXp: number;
-  avgTaskScore: number;
   itemStats: ItemStat[];
   reports: BabLearningReport[];
 }
@@ -60,8 +60,13 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
   babNumber,
   teacherName,
 }) => {
+  const [mounted, setMounted] = useState(false);
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('ALL');
   const [expandedStudentLists, setExpandedStudentLists] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const classSummaries = useMemo<ClassStatSummary[]>(() => {
     if (!reports || reports.length === 0) return [];
@@ -96,16 +101,6 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
           ? Math.round(clsReports.reduce((sum, r) => sum + r.totalXpEarned, 0) / totalStudents)
           : 0;
 
-      const gradedReports = clsReports.filter((r) =>
-        r.assessments.some((a) => a.isAssignment && (a.isCompleted || a.score > 0))
-      );
-      const avgTaskScore =
-        gradedReports.length > 0
-          ? Math.round(
-              (gradedReports.reduce((sum, r) => sum + r.averageScore, 0) / gradedReports.length) * 10
-            ) / 10
-          : 0;
-
       // Per-item completion stats
       const itemMap = new Map<
         string,
@@ -115,8 +110,6 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
           order_index: number;
           isAssignment: boolean;
           completedCount: number;
-          scoreSum: number;
-          scoreCount: number;
         }
       >();
 
@@ -133,17 +126,11 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
               order_index: a.order_index ?? 0,
               isAssignment: isAsg,
               completedCount: 0,
-              scoreSum: 0,
-              scoreCount: 0,
             });
           }
           const entry = itemMap.get(a.chapterId)!;
           if (a.isCompleted) {
             entry.completedCount += 1;
-          }
-          if (entry.isAssignment && (a.isCompleted || a.score > 0)) {
-            entry.scoreSum += a.score;
-            entry.scoreCount += 1;
           }
         });
       });
@@ -158,8 +145,6 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
           totalStudents,
           percentage:
             totalStudents > 0 ? Math.round((item.completedCount / totalStudents) * 1000) / 10 : 0,
-          avgTaskScore:
-            item.scoreCount > 0 ? Math.round((item.scoreSum / item.scoreCount) * 10) / 10 : 0,
         }));
 
       const sortedReports = [...clsReports].sort((a, b) =>
@@ -174,14 +159,13 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
         xpOver100Count,
         xpOver100Pct,
         avgXp,
-        avgTaskScore,
         itemStats,
         reports: sortedReports,
       };
     });
   }, [reports]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
   const visibleSummaries =
     selectedClassFilter === 'ALL'
@@ -192,18 +176,90 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
     setExpandedStudentLists((prev) => ({ ...prev, [cls]: !prev[cls] }));
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-6xl my-auto">
+  const handlePrintPdf = () => {
+    window.print();
+  };
+
+  const todayFormatted = new Date().toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const modalContent = (
+    <div
+      id="bab-stats-portal-root"
+      className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3 sm:p-4 overflow-y-auto print:static print:block print:bg-white print:p-0"
+    >
+      {/* Print Stylesheet: A4 Portrait */}
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 10mm 10mm 10mm 10mm;
+              }
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                height: auto !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              body > *:not(#bab-stats-portal-root) {
+                display: none !important;
+              }
+              #bab-stats-portal-root {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                background: #ffffff !important;
+                padding: 0 !important;
+              }
+              .no-print {
+                display: none !important;
+              }
+              .print-grid-2 {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 12px !important;
+              }
+              .print-break-inside-avoid {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+            }
+          `,
+        }}
+      />
+
+      <div className="w-full max-w-6xl my-auto print:max-w-none print:my-0">
         <RetroWindow
           title={`STATISTIK LAPORAN HASIL BELAJAR • BAB ${babNumber}`}
           headerColor="navy"
           icon={<BarChart3 className="w-4 h-4 text-yellow-300" />}
           onClose={onClose}
+          className="print:border-0 print:shadow-none"
         >
           <div className="space-y-4">
-            {/* Top Summary & Actions */}
-            <div className="bg-[#f0fdfa] neo-border-sm p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 font-mono text-xs">
+            {/* Print-Only Formal Header */}
+            <div className="hidden print:block border-b-2 border-black pb-3 mb-3 text-center font-sans">
+              <h1 className="text-base font-black uppercase tracking-wide text-black">
+                LAPORAN STATISTIK HASIL BELAJAR LMS
+              </h1>
+              <p className="text-xs font-bold text-zinc-700 mt-0.5">
+                {courseTitle} • {babTitle}
+              </p>
+              <p className="text-[11px] text-zinc-600 mt-0.5">
+                Guru Pengampu: {teacherName} | Tanggal Cetak: {todayFormatted}
+              </p>
+            </div>
+
+            {/* Top Summary & Actions (Screen) */}
+            <div className="no-print bg-[#f0fdfa] neo-border-sm p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 font-mono text-xs">
               <div>
                 <div className="text-[11px] font-bold text-teal-800 uppercase">{courseTitle}</div>
                 <h2 className="text-sm sm:text-base font-black text-black">{babTitle}</h2>
@@ -227,6 +283,16 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                     ))}
                   </select>
                 )}
+
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  className="px-3 py-2 bg-[#ffde59] hover:bg-yellow-400 neo-border-sm font-bold text-xs flex items-center gap-1.5 text-black shadow-xs"
+                  title="Unduh / Cetak Statistik dalam format PDF ukuran A4"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Unduh PDF (A4)</span>
+                </button>
 
                 <button
                   type="button"
@@ -254,7 +320,9 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
             ) : (
               <div
                 className={`grid gap-4 ${
-                  visibleSummaries.length === 1 ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'
+                  visibleSummaries.length === 1
+                    ? 'grid-cols-1'
+                    : 'grid-cols-1 lg:grid-cols-2 print-grid-2'
                 }`}
               >
                 {visibleSummaries.map((cls) => {
@@ -262,9 +330,9 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                   return (
                     <div
                       key={cls.className}
-                      className="bg-[#fcfbf9] neo-border p-4 space-y-4 flex flex-col justify-between"
+                      className="bg-[#fcfbf9] neo-border p-4 space-y-4 flex flex-col justify-between print-break-inside-avoid print:p-3 print:space-y-3"
                     >
-                      <div className="space-y-4">
+                      <div className="space-y-4 print:space-y-3">
                         {/* Class Header Banner */}
                         <div className="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-black">
                           <div className="flex items-center gap-2">
@@ -283,12 +351,12 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
 
                         {/* Key Metric Cards: Partisipasi LMS & Skor XP > 100 */}
                         <div className="grid grid-cols-2 gap-3 font-mono">
-                          <div className="bg-white neo-border-sm p-3 space-y-1.5">
+                          <div className="bg-white neo-border-sm p-3 space-y-1.5 print:p-2">
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-600">
                               <Activity className="w-3.5 h-3.5 text-blue-600" />
                               <span>PARTISIPASI DI LMS</span>
                             </div>
-                            <div className="text-xl font-black text-blue-800">
+                            <div className="text-xl font-black text-blue-800 print:text-lg">
                               {cls.participationPct.toFixed(1)}%
                             </div>
                             <div className="w-full h-2 bg-zinc-200 border border-black overflow-hidden">
@@ -302,12 +370,12 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                             </p>
                           </div>
 
-                          <div className="bg-[#fffbe6] neo-border-sm p-3 space-y-1.5">
+                          <div className="bg-[#fffbe6] neo-border-sm p-3 space-y-1.5 print:p-2">
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
                               <Trophy className="w-3.5 h-3.5 text-amber-600" />
                               <span>SKOR XP BAB &gt; 100</span>
                             </div>
-                            <div className="text-xl font-black text-amber-950">
+                            <div className="text-xl font-black text-amber-950 print:text-lg">
                               {cls.xpOver100Count} Siswa
                             </div>
                             <div className="w-full h-2 bg-amber-200 border border-black overflow-hidden">
@@ -322,21 +390,16 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Materi & Tugas Progress Bars */}
-                        <div className="bg-white neo-border-sm p-3 space-y-2.5">
+                        {/* Materi & Tugas Progress Bars (Tanpa angka rerata multitafsir) */}
+                        <div className="bg-white neo-border-sm p-3 space-y-2.5 print:p-2">
                           <div className="flex items-center justify-between border-b border-zinc-200 pb-1.5 font-mono text-xs">
                             <span className="font-black text-black flex items-center gap-1.5">
                               <BookOpen className="w-3.5 h-3.5 text-[#008080]" />
                               CAPAIAN MATERI &amp; TUGAS
                             </span>
-                            {cls.avgTaskScore > 0 && (
-                              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 border border-emerald-300">
-                                Rerata Tugas: {cls.avgTaskScore}
-                              </span>
-                            )}
                           </div>
 
-                          <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                          <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1 print:max-h-none print:overflow-visible print:pr-0">
                             {cls.itemStats.map((item) => (
                               <div key={item.chapterId} className="space-y-1 font-mono text-xs">
                                 <div className="flex items-center justify-between gap-2">
@@ -346,20 +409,13 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                                     ) : (
                                       <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0" />
                                     )}
-                                    <span className="truncate font-bold text-zinc-900" title={item.title}>
+                                    <span className="truncate font-bold text-zinc-900 print:whitespace-normal" title={item.title}>
                                       {item.title}
                                     </span>
                                   </div>
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    {item.isAssignment && item.avgTaskScore > 0 && (
-                                      <span className="text-[10px] bg-emerald-100 text-emerald-900 px-1.5 py-0.2 border border-emerald-300 font-bold">
-                                        Rerata: {item.avgTaskScore}
-                                      </span>
-                                    )}
-                                    <span className="font-black text-black">
-                                      {item.percentage.toFixed(1)}%
-                                    </span>
-                                  </div>
+                                  <span className="font-black text-black shrink-0">
+                                    {item.percentage.toFixed(1)}%
+                                  </span>
                                 </div>
                                 <div className="w-full h-2.5 bg-zinc-100 border border-black overflow-hidden">
                                   <div
@@ -381,8 +437,8 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Expandable Student Detail Table */}
-                      <div className="pt-1">
+                      {/* Expandable Student Detail Table (Screen only unless expanded) */}
+                      <div className="pt-1 no-print">
                         <button
                           type="button"
                           onClick={() => toggleStudentList(cls.className)}
@@ -440,7 +496,7 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
               </div>
             )}
 
-            <div className="flex justify-end pt-2 border-t-2 border-black">
+            <div className="no-print flex justify-end pt-2 border-t-2 border-black">
               <RetroButton type="button" variant="white" size="sm" onClick={onClose} icon={<X className="w-4 h-4" />}>
                 Tutup
               </RetroButton>
@@ -450,4 +506,6 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 };
