@@ -44,6 +44,7 @@ import {
   RefreshCw,
   UserPlus,
   ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useAuthGuard } from '@/hooks/useAuthGuard';
 
@@ -93,6 +94,15 @@ export default function TeacherDashboard() {
   const textContentRef = useRef<HTMLTextAreaElement>(null);
   const assignmentPromptRef = useRef<HTMLTextAreaElement>(null);
   const [downloadBabMenu, setDownloadBabMenu] = useState<number | null>(null);
+  const [collapsedBabs, setCollapsedBabs] = useState<Record<string, boolean>>({});
+
+  const toggleBabCollapse = (courseId: string, babNumber: number) => {
+    const key = `${courseId}-${babNumber}`;
+    setCollapsedBabs((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
 
   // Rentang Waktu Aktif State (Schedule Window)
   const [scheduleEnabled, setScheduleEnabled] = useState<boolean>(false);
@@ -1030,21 +1040,45 @@ export default function TeacherDashboard() {
                 ) : (
                   /* Hierarchical BAB Book Groups */
                   <div className="space-y-4">
-                    {babGroups.map((bab) => (
+                    {babGroups.map((bab) => {
+                      const babKey = `${selectedCourse.id}-${bab.babNumber}`;
+                      const isBabCollapsed = !!collapsedBabs[babKey];
+                      const totalItemsInBab =
+                        bab.subChapters.reduce((sum, s) => sum + 1 + s.assignments.length, 0) +
+                        bab.standaloneAssignments.length;
+
+                      return (
                       <div key={bab.babTitle} className="bg-[#fcfbf9] neo-border p-4 space-y-3">
                         {/* Header BAB */}
-                        <div className="flex items-center justify-between pb-2 border-b-2 border-black flex-wrap gap-2">
-                          <div className="flex items-center gap-2.5">
+                        <div className={`flex items-center justify-between flex-wrap gap-2 ${!isBabCollapsed ? 'pb-2 border-b-2 border-black' : ''}`}>
+                          <button
+                            type="button"
+                            onClick={() => toggleBabCollapse(selectedCourse.id, bab.babNumber)}
+                            className="flex items-center gap-2.5 text-left group cursor-pointer"
+                            title={isBabCollapsed ? 'Klik untuk membuka isi BAB' : 'Klik untuk melipat isi BAB'}
+                          >
                             <div className="w-8 h-8 bg-[#008080] text-white neo-border-sm flex items-center justify-center font-mono font-black text-sm shrink-0">
                               B{bab.babNumber}
                             </div>
                             <div>
-                              <span className="text-[10px] font-mono font-bold uppercase text-zinc-500">
-                                BAB KE-{bab.babNumber}
-                              </span>
-                              <h3 className="font-black text-sm sm:text-base text-black">{bab.babTitle}</h3>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-mono font-bold uppercase text-zinc-500">
+                                  BAB KE-{bab.babNumber}
+                                </span>
+                                <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 bg-zinc-200 text-zinc-700 neo-border-sm">
+                                  {totalItemsInBab} Item
+                                </span>
+                              </div>
+                              <h3 className="font-black text-sm sm:text-base text-black group-hover:text-[#008080] transition-colors flex items-center gap-1.5">
+                                <span>{bab.babTitle}</span>
+                                {isBabCollapsed ? (
+                                  <ChevronDown className="w-4 h-4 text-zinc-600 shrink-0" />
+                                ) : (
+                                  <ChevronUp className="w-4 h-4 text-zinc-600 shrink-0" />
+                                )}
+                              </h3>
                             </div>
-                          </div>
+                          </button>
 
                           {/* Quick Actions inside this BAB */}
                           <div className="flex items-center gap-2 flex-wrap">
@@ -1165,6 +1199,7 @@ export default function TeacherDashboard() {
                         </div>
 
                         {/* Sub-Chapters & Attached Assignments */}
+                        {!isBabCollapsed && (
                         <div className="space-y-2.5">
                           {bab.subChapters.map(({ main, assignments }) => (
                             <div key={main.id} className="space-y-2">
@@ -1381,8 +1416,10 @@ export default function TeacherDashboard() {
                             </div>
                           ))}
                         </div>
+                        )}
                       </div>
-                    ))}
+                    );
+                    })}
                   </div>
                 )}
               </div>

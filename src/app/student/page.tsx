@@ -60,13 +60,22 @@ export default function StudentDashboard() {
   const [joinSuccessMsg, setJoinSuccessMsg] = useState<string | null>(null);
   const [isSubmittingJoin, setIsSubmittingJoin] = useState(false);
 
-  // State Accordion / Collapsible untuk Guru Pengampu
+  // State Accordion / Collapsible untuk Guru Pengampu & BAB
   const [collapsedTeachers, setCollapsedTeachers] = useState<Record<string, boolean>>({});
+  const [collapsedBabs, setCollapsedBabs] = useState<Record<string, boolean>>({});
 
   const toggleTeacherCollapse = (teacherName: string) => {
     setCollapsedTeachers((prev) => ({
       ...prev,
       [teacherName]: prev[teacherName] !== undefined ? !prev[teacherName] : false,
+    }));
+  };
+
+  const toggleBabCollapse = (courseId: string, babNumber: number) => {
+    const key = `${courseId}-${babNumber}`;
+    setCollapsedBabs((prev) => ({
+      ...prev,
+      [key]: !prev[key],
     }));
   };
 
@@ -864,10 +873,18 @@ export default function StudentDashboard() {
                     const sortedBabGroups = Array.from(map.values()).sort((a, b) => a.babNumber - b.babNumber);
 
                     return sortedBabGroups.map((bab) => {
+                      const babKey = `${course.id}-${bab.babNumber}`;
+                      const isBabCollapsed = !!collapsedBabs[babKey];
+
                       return (
                         <div key={bab.babNumber} className="neo-border bg-[#fbfaf8] p-4 space-y-4">
-                          {/* Header BAB Buku */}
-                          <div className="bg-[#2a4365] text-white p-3 neo-border-sm flex items-center justify-between gap-2 shadow-sm">
+                          {/* Header BAB Buku (Collapsible) */}
+                          <button
+                            type="button"
+                            onClick={() => toggleBabCollapse(course.id, bab.babNumber)}
+                            className="w-full bg-[#2a4365] hover:bg-[#1e324d] text-white p-3 neo-border-sm flex items-center justify-between gap-2 shadow-sm text-left transition-colors cursor-pointer"
+                            title={isBabCollapsed ? 'Klik untuk membuka isi BAB' : 'Klik untuk melipat isi BAB'}
+                          >
                             <div className="flex items-center gap-2">
                               <span className="font-black font-mono text-sm tracking-wide bg-amber-400 text-black px-2 py-0.5 neo-border-sm">
                                 BAB {bab.babNumber}
@@ -876,12 +893,21 @@ export default function StudentDashboard() {
                                 {bab.babTitle.replace(/^BAB\s*\d+\s*:\s*/i, '') || bab.babTitle}
                               </h2>
                             </div>
-                            <span className="font-mono text-xs text-blue-100 hidden sm:inline">
-                              {bab.subChapters.length} Pembahasan & Penugasan
-                            </span>
-                          </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-mono text-xs text-blue-100 hidden sm:inline">
+                                {bab.subChapters.length} Pembahasan & Penugasan
+                              </span>
+                              {isBabCollapsed ? (
+                                <ChevronDown className="w-4 h-4 text-amber-300" />
+                              ) : (
+                                <ChevronUp className="w-4 h-4 text-amber-300" />
+                              )}
+                            </div>
+                          </button>
 
                           {/* Sub-Bab List under BAB */}
+                          {!isBabCollapsed && (
+                          <>
                           <div className="space-y-3">
                             {bab.subChapters.map((sub) => {
                               const renderChapterItem = (ch: Chapter, isAssignmentChild: boolean = false) => {
@@ -1127,6 +1153,8 @@ export default function StudentDashboard() {
                               </div>
                             );
                           })()}
+                          </>
+                          )}
                         </div>
                       );
                     });

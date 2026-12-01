@@ -1773,41 +1773,55 @@ export class DataProvider {
         lastCompletedAt = chProgress.lastAttemptAt;
       }
 
-      // Hitung skor tugas/kuis/materi
-      const score = chProgress?.score !== undefined ? chProgress.score : isCompleted ? 100 : 0;
-      const progressInfo = getP5ProgressInfo(score);
+      const isAssignment =
+        ch.type === 'assignment' || ch.type === 'quiz' || ch.itemCategory === 'assignment';
 
+      // Hitung XP bab untuk item ini
+      let pts = ch.activityRewardPoints;
+      if (pts === undefined || pts === null || isNaN(pts)) {
+        switch (ch.type) {
+          case 'video':
+            pts = starSettings.defaultVideoXp ?? 25;
+            break;
+          case 'pdf':
+            pts = starSettings.defaultPdfXp ?? 20;
+            break;
+          case 'text':
+            pts = starSettings.defaultTextXp ?? 20;
+            break;
+          case 'link':
+            pts = starSettings.defaultLinkXp ?? 15;
+            break;
+          case 'assignment':
+            pts = starSettings.defaultAssignmentXp ?? 30;
+            break;
+          case 'quiz':
+            pts = starSettings.defaultQuizXp ?? 30;
+            break;
+          default:
+            pts = 20;
+        }
+      }
+
+      const xpEarned = isCompleted ? pts : 0;
       if (isCompleted) {
+        totalXpEarned += pts;
+      }
+
+      // Hitung skor nilai: hanya tugas/kuis yang memiliki nilai 0-100; materi ajar cukup skor XP-nya
+      const score = isAssignment
+        ? chProgress?.score !== undefined
+          ? chProgress.score
+          : isCompleted
+          ? 100
+          : 0
+        : xpEarned;
+
+      const progressInfo = getP5ProgressInfo(isAssignment ? score : isCompleted ? 100 : 0);
+
+      if (isAssignment && (isCompleted || chProgress?.score !== undefined)) {
         scoresSum += score;
         scoresCount += 1;
-
-        // Hitung XP bab
-        let pts = ch.activityRewardPoints;
-        if (pts === undefined || pts === null || isNaN(pts)) {
-          switch (ch.type) {
-            case 'video':
-              pts = starSettings.defaultVideoXp ?? 25;
-              break;
-            case 'pdf':
-              pts = starSettings.defaultPdfXp ?? 20;
-              break;
-            case 'text':
-              pts = starSettings.defaultTextXp ?? 20;
-              break;
-            case 'link':
-              pts = starSettings.defaultLinkXp ?? 15;
-              break;
-            case 'assignment':
-              pts = starSettings.defaultAssignmentXp ?? 30;
-              break;
-            case 'quiz':
-              pts = starSettings.defaultQuizXp ?? 30;
-              break;
-            default:
-              pts = 20;
-          }
-        }
-        totalXpEarned += pts;
       }
 
       const sub = submissions.find((s) => s.studentId === studentId && s.chapterId === ch.id);
@@ -1817,6 +1831,8 @@ export class DataProvider {
         order_index: ch.order_index,
         title: ch.title,
         type: ch.type,
+        isAssignment,
+        xpEarned,
         score,
         progressInfo,
         isCompleted,

@@ -243,9 +243,6 @@ function LoginForm() {
               <h1 className="text-xl font-black tracking-tight text-black">
                 SMALL-EDU LMS
               </h1>
-              <p className="text-xs font-mono text-zinc-600">
-                Sistem Pembelajaran Mandiri & Berurutan
-              </p>
             </div>
 
             {/* Info Notice jika diarahkan karena akses rute terproteksi */}
@@ -320,7 +317,7 @@ function LoginForm() {
                   className="w-full"
                   icon={<LogIn className="w-4 h-4" />}
                 >
-                  {isLoading ? 'Memverifikasi...' : 'Masuk ke Portal LMS'}
+                  {isLoading ? 'Memverifikasi...' : 'Login'}
                 </RetroButton>
               </div>
 

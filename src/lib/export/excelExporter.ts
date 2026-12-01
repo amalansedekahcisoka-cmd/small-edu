@@ -1,6 +1,13 @@
 import * as XLSX from 'xlsx';
 import { BabLearningReport } from '@/types';
 
+interface ExportColumn {
+  chapterId: string;
+  title: string;
+  order_index: number;
+  isAssignment: boolean;
+}
+
 /**
  * Helper to sanitize sheet names for Excel:
  * - Cannot exceed 31 characters
@@ -13,7 +20,40 @@ function sanitizeSheetName(name: string, fallback: string = 'Sheet'): string {
 }
 
 /**
- * Builds an Excel worksheet (aoa) for a given set of student reports and class name.
+ * Discovers and separates columns into Materi Ajar (XP) and Tugas/Evaluasi (Nilai).
+ */
+function discoverColumns(reports: BabLearningReport[]): {
+  materialCols: ExportColumn[];
+  assignmentCols: ExportColumn[];
+} {
+  const colMap = new Map<string, ExportColumn>();
+  reports.forEach((r) => {
+    r.assessments.forEach((a) => {
+      if (!colMap.has(a.chapterId)) {
+        const isAsg =
+          a.isAssignment !== undefined
+            ? a.isAssignment
+            : a.type === 'assignment' || a.type === 'quiz';
+        colMap.set(a.chapterId, {
+          chapterId: a.chapterId,
+          title: a.title,
+          order_index: a.order_index ?? 0,
+          isAssignment: isAsg,
+        });
+      }
+    });
+  });
+
+  const allCols = Array.from(colMap.values()).sort((a, b) => a.order_index - b.order_index);
+  return {
+    materialCols: allCols.filter((c) => !c.isAssignment),
+    assignmentCols: allCols.filter((c) => c.isAssignment),
+  };
+}
+
+/**
+ * Builds an Excel worksheet (aoa) for a given set of student reports and class name
+ * with Merge & Center grouped headers separating Materi Ajar (XP) and Tugas (Nilai).
  */
 function buildClassWorksheet(
   reports: BabLearningReport[],
@@ -21,7 +61,8 @@ function buildClassWorksheet(
   babTitle: string,
   className: string,
   teacherName: string,
-  assessmentTitles: string[]
+  materialCols: ExportColumn[],
+  assignmentCols: ExportColumn[]
 ): XLSX.WorkSheet {
   const aoaData: (string | number)[][] = [
     ['REKAPITULASI CAPAIAN BELAJAR SISWA PER LINGKUP MATERI (BAB)'],
@@ -35,21 +76,46 @@ function buildClassWorksheet(
     [''],
   ];
 
-  // Table header row
-  const tableHeaders: string[] = [
-    'No',
-    'NISN / ID',
-    'Nama Lengkap Siswa',
-    'Kelas',
-    'XP BAB',
-    'Bintang BAB',
-    ...assessmentTitles,
+  const groupHeaderRowIdx = aoaData.length; // Row index for top grouped header
+  const subHeaderRowIdx = groupHeaderRowIdx + 1;
+
+  // Build 2-row headers
+  const leftFixedHeaders = ['No', 'NISN / ID', 'Nama Lengkap Siswa', 'Kelas', 'XP BAB', 'Bintang BAB'];
+  const rightFixedHeaders = [
     'Rata-rata Nilai BAB (Skor Rapor)',
     'Status Progres (P5 Kurikulum Merdeka)',
-    'Deskripsi / Catatan Apresiasi Guru'
+    'Deskripsi / Catatan Apresiasi Guru',
   ];
 
-  aoaData.push(tableHeaders);
+  const groupHeaderRow: string[] = [...leftFixedHeaders];
+  const subHeaderRow: string[] = leftFixedHeaders.map(() => '');
+
+  const matStartCol = groupHeaderRow.length;
+  if (materialCols.length > 0) {
+    materialCols.forEach((col, i) => {
+      groupHeaderRow.push(i === 0 ? 'MATERI AJAR (SKOR XP)' : '');
+      subHeaderRow.push(col.title);
+    });
+  }
+  const matEndCol = groupHeaderRow.length - 1;
+
+  const asgStartCol = groupHeaderRow.length;
+  if (assignmentCols.length > 0) {
+    assignmentCols.forEach((col, i) => {
+      groupHeaderRow.push(i === 0 ? 'NILAI TUGAS & EVALUASI' : '');
+      subHeaderRow.push(col.title);
+    });
+  }
+  const asgEndCol = groupHeaderRow.length - 1;
+
+  const rightStartCol = groupHeaderRow.length;
+  rightFixedHeaders.forEach((h) => {
+    groupHeaderRow.push(h);
+    subHeaderRow.push('');
+  });
+
+  aoaData.push(groupHeaderRow);
+  aoaData.push(subHeaderRow);
 
   // Sort alphabetically by student name for clean school record keeping
   const sortedReports = [...reports].sort((a, b) =>
@@ -67,10 +133,21 @@ function buildClassWorksheet(
       report.totalStarsEarned,
     ];
 
-    // Fill each assessment score
-    assessmentTitles.forEach((title) => {
-      const match = report.assessments.find((a) => a.title === title);
-      row.push(match && match.score !== undefined ? match.score : '-');
+    // Materi Ajar columns -> tampilkan skor XP (bukan 100)
+    materialCols.forEach((col) => {
+      const match = report.assessments.find((a) => a.chapterId === col.chapterId);
+      const xpVal = match ? (match.xpEarned !== undefined ? match.xpEarned : match.isCompleted ? match.score : 0) : 0;
+      row.push(xpVal);
+    });
+
+    // Tugas & Evaluasi columns -> tampilkan Nilai (0-100 atau '-')
+    assignmentCols.forEach((col) => {
+      const match = report.assessments.find((a) => a.chapterId === col.chapterId);
+      if (match && (match.isCompleted || match.score > 0)) {
+        row.push(match.score);
+      } else {
+        row.push('-');
+      }
     });
 
     row.push(
@@ -99,6 +176,51 @@ function buildClassWorksheet(
 
   const ws = XLSX.utils.aoa_to_sheet(aoaData);
 
+  // Configure Merge & Center ranges
+  const merges: XLSX.Range[] = [];
+
+  // Vertical merges for left fixed headers
+  for (let c = 0; c < leftFixedHeaders.length; c++) {
+    merges.push({ s: { r: groupHeaderRowIdx, c }, e: { r: subHeaderRowIdx, c } });
+  }
+
+  // Horizontal Merge & Center for Materi Ajar group
+  if (materialCols.length > 1) {
+    merges.push({
+      s: { r: groupHeaderRowIdx, c: matStartCol },
+      e: { r: groupHeaderRowIdx, c: matEndCol },
+    });
+  }
+
+  // Horizontal Merge & Center for Nilai Tugas & Evaluasi group
+  if (assignmentCols.length > 1) {
+    merges.push({
+      s: { r: groupHeaderRowIdx, c: asgStartCol },
+      e: { r: groupHeaderRowIdx, c: asgEndCol },
+    });
+  }
+
+  // Vertical merges for right fixed headers
+  for (let i = 0; i < rightFixedHeaders.length; i++) {
+    const c = rightStartCol + i;
+    merges.push({ s: { r: groupHeaderRowIdx, c }, e: { r: subHeaderRowIdx, c } });
+  }
+
+  ws['!merges'] = merges;
+
+  // Apply center alignment metadata on header cells
+  for (let r = groupHeaderRowIdx; r <= subHeaderRowIdx; r++) {
+    for (let c = 0; c < groupHeaderRow.length; c++) {
+      const cellRef = XLSX.utils.encode_cell({ r, c });
+      if (ws[cellRef]) {
+        ws[cellRef].s = {
+          alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+          font: { bold: true },
+        };
+      }
+    }
+  }
+
   // Set column widths
   ws['!cols'] = [
     { wch: 5 },  // No
@@ -107,7 +229,8 @@ function buildClassWorksheet(
     { wch: 14 }, // Kelas
     { wch: 10 }, // XP
     { wch: 12 }, // Bintang
-    ...assessmentTitles.map(() => ({ wch: 16 })),
+    ...materialCols.map(() => ({ wch: 22 })),
+    ...assignmentCols.map(() => ({ wch: 22 })),
     { wch: 24 }, // Rata-rata BAB
     { wch: 28 }, // P5 Status
     { wch: 55 }, // Catatan Apresiasi
@@ -138,12 +261,8 @@ export function exportBabReportToExcel(
 
   const wb = XLSX.utils.book_new();
 
-  // 1. Discover all unique assessment titles across all reports
-  const assessmentTitleSet = new Set<string>();
-  reports.forEach((r) => {
-    r.assessments.forEach((a) => assessmentTitleSet.add(a.title));
-  });
-  const assessmentTitles = Array.from(assessmentTitleSet);
+  // 1. Discover and group columns into Materi Ajar (XP) and Tugas/Evaluasi (Nilai)
+  const { materialCols, assignmentCols } = discoverColumns(reports);
 
   // 2. Discover all unique classes in reports
   const classSet = new Set<string>();
@@ -163,7 +282,8 @@ export function exportBabReportToExcel(
       babTitle,
       'Semua Kelas',
       teacherName,
-      assessmentTitles
+      materialCols,
+      assignmentCols
     );
     XLSX.utils.book_append_sheet(wb, summarySheet, 'Rekap Semua Siswa');
 
@@ -184,7 +304,8 @@ export function exportBabReportToExcel(
           babTitle,
           cls,
           teacherName,
-          assessmentTitles
+          materialCols,
+          assignmentCols
         );
         XLSX.utils.book_append_sheet(wb, classWs, sheetName);
       }
@@ -206,7 +327,8 @@ export function exportBabReportToExcel(
       babTitle,
       effectiveClass,
       teacherName,
-      assessmentTitles
+      materialCols,
+      assignmentCols
     );
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }

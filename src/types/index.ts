@@ -318,6 +318,8 @@ export interface BabAssessmentItem {
   order_index: number;
   title: string;
   type: ChapterType;
+  isAssignment?: boolean;
+  xpEarned?: number;
   score: number;
   progressInfo: P5LevelInfo;
   isCompleted: boolean;
