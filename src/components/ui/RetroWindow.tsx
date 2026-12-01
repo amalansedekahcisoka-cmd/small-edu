@@ -63,7 +63,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
       </div>
 
       {/* Window Body */}
-      <div className="p-4 sm:p-6 flex-1 overflow-auto">{children}</div>
+      <div className="p-4 sm:p-6 flex-1 overflow-auto print:p-0 print:overflow-visible">{children}</div>
     </div>
   );
 };

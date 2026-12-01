@@ -191,19 +191,20 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
       id="bab-stats-portal-root"
       className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3 sm:p-4 overflow-y-auto print:static print:block print:bg-white print:p-0"
     >
-      {/* Print Stylesheet: A4 Portrait (1 Halaman Padat) */}
+      {/* Print Stylesheet: A4 Portrait Full-Page Crisp Layout */}
       <style
         dangerouslySetInnerHTML={{
           __html: `
             @media print {
               @page {
                 size: A4 portrait;
-                margin: 6mm 8mm 6mm 8mm;
+                margin: 8mm;
               }
               html, body {
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #ffffff !important;
+                width: 100% !important;
                 height: auto !important;
                 overflow: visible !important;
                 -webkit-print-color-adjust: exact !important;
@@ -216,6 +217,7 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                 display: block !important;
                 position: static !important;
                 width: 100% !important;
+                max-width: none !important;
                 background: #ffffff !important;
                 padding: 0 !important;
               }
@@ -226,13 +228,14 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 gap: 10px !important;
+                width: 100% !important;
               }
             }
           `,
         }}
       />
 
-      <div className="w-full max-w-6xl my-auto print:max-w-none print:my-0">
+      <div className="w-full max-w-6xl my-auto print:w-full print:max-w-none print:my-0">
         <RetroWindow
           title={`STATISTIK LAPORAN HASIL BELAJAR • BAB ${babNumber}`}
           headerColor="navy"
@@ -240,16 +243,16 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
           onClose={onClose}
           className="print:border-0 print:shadow-none"
         >
-          <div className="space-y-4 print:space-y-2">
+          <div className="space-y-4 print:space-y-3 print:w-full">
             {/* Print-Only Formal Header */}
-            <div className="hidden print:block border-b-2 border-black pb-1.5 mb-2 text-center font-sans">
-              <h1 className="text-sm font-black uppercase tracking-wide text-black">
+            <div className="hidden print:block border-b-2 border-black pb-2 mb-2 text-center font-sans">
+              <h1 className="text-base font-black uppercase tracking-wide text-black">
                 LAPORAN STATISTIK HASIL BELAJAR LMS
               </h1>
-              <p className="text-[11px] font-bold text-zinc-700">
+              <p className="text-xs font-bold text-zinc-800 mt-0.5">
                 {courseTitle} • {babTitle}
               </p>
-              <p className="text-[10px] text-zinc-600">
+              <p className="text-[11px] text-zinc-600">
                 Guru Pengampu: {teacherName} | Tanggal Cetak: {todayFormatted}
               </p>
             </div>
@@ -326,84 +329,84 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                   return (
                     <div
                       key={cls.className}
-                      className="bg-[#fcfbf9] neo-border p-4 space-y-4 flex flex-col justify-between print:p-2.5 print:space-y-2"
+                      className="bg-[#fcfbf9] neo-border p-4 space-y-4 flex flex-col justify-between print:p-3 print:space-y-3"
                     >
-                      <div className="space-y-4 print:space-y-2">
+                      <div className="space-y-4 print:space-y-3">
                         {/* Class Header Banner */}
-                        <div className="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-black print:pb-1.5">
+                        <div className="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-black print:pb-2">
                           <div className="flex items-center gap-2">
-                            <span className="px-3 py-1 bg-[#2a4365] text-white neo-border-sm font-mono font-black text-sm print:px-2 print:py-0.5 print:text-xs">
+                            <span className="px-3 py-1 bg-[#2a4365] text-white neo-border-sm font-mono font-black text-sm">
                               {cls.className}
                             </span>
-                            <span className="text-xs font-mono font-bold text-zinc-600 flex items-center gap-1 print:text-[10px]">
+                            <span className="text-xs font-mono font-bold text-zinc-600 flex items-center gap-1">
                               <Users className="w-3.5 h-3.5 text-[#008080]" />
                               {cls.totalStudents} Siswa
                             </span>
                           </div>
-                          <span className="text-[11px] font-mono font-bold bg-amber-100 text-amber-950 px-2 py-0.5 neo-border-sm print:text-[10px]">
+                          <span className="text-[11px] font-mono font-bold bg-amber-100 text-amber-950 px-2 py-0.5 neo-border-sm">
                             Rata-rata XP: {cls.avgXp}
                           </span>
                         </div>
 
                         {/* Key Metric Cards: Partisipasi LMS & Skor XP > 100 */}
-                        <div className="grid grid-cols-2 gap-3 font-mono print:gap-2">
-                          <div className="bg-white neo-border-sm p-3 space-y-1.5 print:p-1.5 print:space-y-0.5">
-                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-600 print:text-[9px]">
-                              <Activity className="w-3.5 h-3.5 text-blue-600 print:w-3 print:h-3" />
+                        <div className="grid grid-cols-2 gap-3 font-mono print:gap-2.5">
+                          <div className="bg-white neo-border-sm p-3 space-y-1.5 print:p-2.5 print:space-y-1">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-600 print:text-[10px]">
+                              <Activity className="w-3.5 h-3.5 text-blue-600" />
                               <span>PARTISIPASI DI LMS</span>
                             </div>
-                            <div className="text-xl font-black text-blue-800 print:text-base">
+                            <div className="text-xl font-black text-blue-800 print:text-xl">
                               {cls.participationPct.toFixed(1)}%
                             </div>
-                            <div className="w-full h-2 bg-zinc-200 border border-black overflow-hidden print:h-1.5">
+                            <div className="w-full h-2 bg-zinc-200 border border-black overflow-hidden">
                               <div
                                 className="h-full bg-blue-600 transition-all"
                                 style={{ width: `${Math.min(100, cls.participationPct)}%` }}
                               />
                             </div>
-                            <p className="text-[11px] text-zinc-700 print:text-[9px]">
+                            <p className="text-[11px] text-zinc-700 print:text-[10px]">
                               <strong>{cls.activeStudentsCount}</strong> dari {cls.totalStudents} siswa aktif
                             </p>
                           </div>
 
-                          <div className="bg-[#fffbe6] neo-border-sm p-3 space-y-1.5 print:p-1.5 print:space-y-0.5">
-                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 print:text-[9px]">
-                              <Trophy className="w-3.5 h-3.5 text-amber-600 print:w-3 print:h-3" />
+                          <div className="bg-[#fffbe6] neo-border-sm p-3 space-y-1.5 print:p-2.5 print:space-y-1">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 print:text-[10px]">
+                              <Trophy className="w-3.5 h-3.5 text-amber-600" />
                               <span>SKOR XP BAB &gt; 100</span>
                             </div>
-                            <div className="text-xl font-black text-amber-950 print:text-base">
+                            <div className="text-xl font-black text-amber-950 print:text-xl">
                               {cls.xpOver100Count} Siswa
                             </div>
-                            <div className="w-full h-2 bg-amber-200 border border-black overflow-hidden print:h-1.5">
+                            <div className="w-full h-2 bg-amber-200 border border-black overflow-hidden">
                               <div
                                 className="h-full bg-amber-500 transition-all"
                                 style={{ width: `${Math.min(100, cls.xpOver100Pct)}%` }}
                               />
                             </div>
-                            <p className="text-[11px] text-amber-900 print:text-[9px]">
+                            <p className="text-[11px] text-amber-900 print:text-[10px]">
                               <strong>{cls.xpOver100Pct.toFixed(1)}%</strong> mencapai &gt; 100 XP
                             </p>
                           </div>
                         </div>
 
                         {/* Materi & Tugas Progress Bars (Tanpa angka rerata multitafsir) */}
-                        <div className="bg-white neo-border-sm p-3 space-y-2.5 print:p-2 print:space-y-1.5">
-                          <div className="flex items-center justify-between border-b border-zinc-200 pb-1.5 font-mono text-xs print:pb-1 print:text-[10px]">
+                        <div className="bg-white neo-border-sm p-3 space-y-2.5 print:p-2.5 print:space-y-2">
+                          <div className="flex items-center justify-between border-b border-zinc-200 pb-1.5 font-mono text-xs print:pb-1">
                             <span className="font-black text-black flex items-center gap-1.5">
-                              <BookOpen className="w-3.5 h-3.5 text-[#008080] print:w-3 print:h-3" />
+                              <BookOpen className="w-3.5 h-3.5 text-[#008080]" />
                               CAPAIAN MATERI &amp; TUGAS
                             </span>
                           </div>
 
-                          <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1 print:max-h-none print:overflow-visible print:pr-0 print:space-y-1.5">
+                          <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1 print:max-h-none print:overflow-visible print:pr-0 print:space-y-2">
                             {cls.itemStats.map((item) => (
-                              <div key={item.chapterId} className="space-y-1 font-mono text-xs print:space-y-0.5 print:text-[10px]">
+                              <div key={item.chapterId} className="space-y-1 font-mono text-xs print:space-y-0.5 print:text-[11px]">
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-1.5 min-w-0">
                                     {item.isAssignment ? (
-                                      <ClipboardCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0 print:w-3 print:h-3" />
+                                      <ClipboardCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                                     ) : (
-                                      <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0 print:w-3 print:h-3" />
+                                      <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0" />
                                     )}
                                     <span className="truncate font-bold text-zinc-900 print:whitespace-normal print:leading-tight" title={item.title}>
                                       {item.title}
@@ -413,7 +416,7 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                                     {item.percentage.toFixed(1)}%
                                   </span>
                                 </div>
-                                <div className="w-full h-2.5 bg-zinc-100 border border-black overflow-hidden print:h-1.5">
+                                <div className="w-full h-2.5 bg-zinc-100 border border-black overflow-hidden print:h-2">
                                   <div
                                     className={`h-full transition-all ${
                                       item.isAssignment ? 'bg-emerald-500' : 'bg-[#008080]'
@@ -421,7 +424,7 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                                     style={{ width: `${Math.min(100, item.percentage)}%` }}
                                   />
                                 </div>
-                                <div className="text-[10px] text-zinc-500 flex justify-between print:text-[8.5px] print:leading-none">
+                                <div className="text-[10px] text-zinc-500 flex justify-between print:text-[9.5px] print:leading-tight">
                                   <span>{item.isAssignment ? 'Tugas / Evaluasi' : 'Materi Ajar'}</span>
                                   <span>
                                     {item.completedCount} / {item.totalStudents} siswa selesai
@@ -516,11 +519,11 @@ export const BabStatisticsModal: React.FC<BabStatisticsModalProps> = ({
                 >
                   {visibleSummaries.map((cls) => (
                     <div key={`print-roster-${cls.className}`} className="border border-black bg-white">
-                      <div className="bg-[#2a4365] text-white px-2 py-1 font-mono font-black text-[10px] flex items-center justify-between border-b border-black">
+                      <div className="bg-[#2a4365] text-white px-2.5 py-1.5 font-mono font-black text-xs flex items-center justify-between border-b border-black">
                         <span>KELAS {cls.className}</span>
                         <span>{cls.totalStudents} Siswa</span>
                       </div>
-                      <table className="w-full text-left font-mono text-[8.5px] leading-tight">
+                      <table className="w-full text-left font-mono text-[9.5px] leading-tight">
                         <thead className="bg-zinc-100 border-b border-black">
                           <tr>
                             <th className="py-1 px-1.5 w-6">No</th>
