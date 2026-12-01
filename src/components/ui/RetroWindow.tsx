@@ -42,7 +42,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
       className={`bg-white neo-border neo-shadow flex flex-col overflow-hidden ${className}`}
     >
       {/* Title Bar */}
-      <div className={`${getHeaderBg()} flex items-center justify-between px-3 py-1.5 select-none`}>
+      <div className={`${getHeaderBg()} flex items-center justify-between px-3 py-1.5 select-none print:hidden`}>
         <div className="flex items-center gap-2 font-mono font-bold text-sm tracking-wide truncate">
           {icon && <span className="flex items-center">{icon}</span>}
           <span className="truncate">{title}</span>
