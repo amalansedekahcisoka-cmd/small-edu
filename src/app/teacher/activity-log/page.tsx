@@ -83,7 +83,7 @@ export default function TeacherActivityLogPage() {
       ]);
 
       // Pastikan bab-bab materi tersinkronisasi untuk inspeksi progres siswa
-      Promise.all(allCourses.map((c) => DataProvider.getChaptersAsync(c.id))).catch(() => {});
+      await Promise.all(allCourses.map((c) => DataProvider.getChaptersAsync(c.id))).catch(() => {});
 
       // Dapatkan hanya kelas-kelas yang diampu oleh Guru yang sedang login
       let taughtClassNames: string[] = [];
@@ -320,6 +320,7 @@ export default function TeacherActivityLogPage() {
     });
 
     activeStudentList.forEach((s) => {
+      const livePts = DataProvider.calculateStudentTotalPoints(s.id);
       studentMap.set(s.id, {
         student: s,
         studentClass: s.gradeClass || 'Umum',
@@ -327,8 +328,8 @@ export default function TeacherActivityLogPage() {
         latestActivityTime: '',
         completedChaptersCount: 0,
         examSubmissionsCount: 0,
-        starsCount: s.starsCount || 0,
-        activityPoints: s.activityPoints || 0,
+        starsCount: livePts.currentStars,
+        activityPoints: livePts.totalPoints,
       });
     });
 

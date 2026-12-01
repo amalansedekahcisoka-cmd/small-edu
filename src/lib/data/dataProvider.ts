@@ -1442,15 +1442,9 @@ export class DataProvider {
   }
 
   /**
-   * Menyelaraskan Poin Keaktifan (XP) siswa dari seluruh bab/tugas yang telah diselesaikan.
-   * Mencegah kasus di mana materi sudah berstatus 'is_completed' tetapi XP belum tercatat.
+   * Menghitung total XP & Bintang siswa secara real-time berdasarkan progres materi yang telah selesai.
    */
-  static syncUserActivityPoints(userId: string): { totalPoints: number; currentStars: number } {
-    const users = this.getUsers();
-    const uIndex = users.findIndex((u) => u.id === userId);
-    if (uIndex === -1) return { totalPoints: 0, currentStars: 0 };
-    const user = users[uIndex];
-
+  static calculateStudentTotalPoints(userId: string): { totalPoints: number; currentStars: number } {
     const courses = this.getCourses();
     let calculatedPoints = 0;
 
@@ -1492,12 +1486,29 @@ export class DataProvider {
       });
     });
 
+    const primaryCourse = courses[0];
+    const starSettings = primaryCourse ? this.getCourseStarSettings(primaryCourse.id) : DEFAULT_STAR_SETTINGS;
+    const xpPerStar = starSettings.xpPerStar || 100;
+    const currentStars = Math.floor(calculatedPoints / xpPerStar);
+
+    return { totalPoints: calculatedPoints, currentStars };
+  }
+
+  /**
+   * Menyelaraskan Poin Keaktifan (XP) siswa dari seluruh bab/tugas yang telah diselesaikan.
+   * Mencegah kasus di mana materi sudah berstatus 'is_completed' tetapi XP belum tercatat.
+   */
+  static syncUserActivityPoints(userId: string): { totalPoints: number; currentStars: number } {
+    const users = this.getUsers();
+    const uIndex = users.findIndex((u) => u.id === userId);
+    if (uIndex === -1) return { totalPoints: 0, currentStars: 0 };
+    const user = users[uIndex];
+
+    const { totalPoints: calculatedPoints, currentStars: newStars } = this.calculateStudentTotalPoints(userId);
+    const courses = this.getCourses();
+
     const currentPoints = user.activityPoints || 0;
     if (calculatedPoints !== currentPoints) {
-      const primaryCourse = courses[0];
-      const starSettings = primaryCourse ? this.getCourseStarSettings(primaryCourse.id) : DEFAULT_STAR_SETTINGS;
-      const xpPerStar = starSettings.xpPerStar || 100;
-      const newStars = Math.floor(calculatedPoints / xpPerStar);
 
       user.activityPoints = calculatedPoints;
       user.starsCount = newStars;
@@ -1881,24 +1892,47 @@ export class DataProvider {
     babNumber: number,
     targetClass?: string
   ): BabLearningReport[] {
-    const allUsers = this.getUsers().filter((u) => u.role === 'student');
+    const allUsers = this.getUsers().filter((u) => u.role === 'student' && u.status !== 'pending' && u.status !== 'rejected');
     const course = this.getCourseById(courseId);
+
+    const normalizeClass = (val?: string) =>
+      (val || '').toLowerCase().replace(/kelas\s*/i, '').replace(/[-\s]/g, '').trim();
 
     // Filter siswa yang relevan dengan mata pelajaran ini (berdasarkan targetClasses atau enrolledCourses)
     let relevantStudents = allUsers;
     if (course?.targetClasses && course.targetClasses.length > 0) {
+      const targetNorms = new Set(course.targetClasses.map(normalizeClass));
       relevantStudents = allUsers.filter((u) => {
-        if (u.gradeClass && course.targetClasses!.includes(u.gradeClass)) return true;
-        if (u.enrolledCourses?.some((e) => e.courseId === courseId && e.status !== 'rejected')) return true;
+        if (u.gradeClass && (course.targetClasses!.includes(u.gradeClass) || targetNorms.has(normalizeClass(u.gradeClass)))) return true;
+        if (u.enrolledCourses?.some((e) => e.courseId === courseId && e.status !== 'rejected' && e.status !== 'pending')) return true;
         return false;
       });
     }
 
     const filteredStudents = targetClass && targetClass !== 'ALL' && targetClass !== 'Semua Kelas'
-      ? relevantStudents.filter((u) => u.gradeClass === targetClass)
+      ? relevantStudents.filter((u) => u.gradeClass === targetClass || normalizeClass(u.gradeClass) === normalizeClass(targetClass))
       : relevantStudents;
 
     return filteredStudents.map((st) => this.getBabLearningReport(st.id, courseId, babNumber));
+  }
+
+  /**
+   * Versi async yang melakukan sinkronisasi penuh dari Cloud Firestore terlebih dahulu
+   * sebelum menghitung rekapitulasi BAB, agar 100% sinkron dengan Log Keaktifan.
+   */
+  static async getClassBabReportsAsync(
+    courseId: string,
+    babNumber: number,
+    targetClass?: string
+  ): Promise<BabLearningReport[]> {
+    await Promise.allSettled([
+      this.getUsersAsync(),
+      this.getCoursesAsync(),
+      this.getChaptersAsync(courseId),
+      this.getSubmissionsAsync(),
+      this.syncAllProgressAsync(),
+    ]);
+    return this.getClassBabReports(courseId, babNumber, targetClass);
   }
 
   // Helper untuk reset database browser

@@ -4,9 +4,10 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { DataProvider, DEFAULT_STAR_SETTINGS } from '@/lib/data/dataProvider';
 import { FirestoreService } from '@/lib/firebase/firestoreService';
-import { Course, Chapter, ChapterType, Submission, User, CourseStarSettings, Question, JoinRequest } from '@/types';
+import { Course, Chapter, ChapterType, Submission, User, CourseStarSettings, Question, JoinRequest, BabLearningReport } from '@/types';
 import { exportBabReportToExcel } from '@/lib/export/excelExporter';
 import { QuestionBuilderModal } from '@/components/teacher/QuestionBuilderModal';
+import { BabStatisticsModal } from '@/components/teacher/BabStatisticsModal';
 import { RichTextToolbar } from '@/components/ui/RichTextToolbar';
 import { RetroWindow } from '@/components/ui/RetroWindow';
 import { RetroButton } from '@/components/ui/RetroButton';
@@ -45,6 +46,7 @@ import {
   UserPlus,
   ChevronDown,
   ChevronUp,
+  BarChart3,
 } from 'lucide-react';
 import { useAuthGuard } from '@/hooks/useAuthGuard';
 
@@ -95,6 +97,63 @@ export default function TeacherDashboard() {
   const assignmentPromptRef = useRef<HTMLTextAreaElement>(null);
   const [downloadBabMenu, setDownloadBabMenu] = useState<number | null>(null);
   const [collapsedBabs, setCollapsedBabs] = useState<Record<string, boolean>>({});
+  const [isSyncingReport, setIsSyncingReport] = useState(false);
+  const [statsModalData, setStatsModalData] = useState<{
+    isOpen: boolean;
+    babNumber: number;
+    babTitle: string;
+    reports: BabLearningReport[];
+  } | null>(null);
+
+  const handleOpenBabStats = async (babNumber: number, babTitle: string) => {
+    if (!selectedCourse || isSyncingReport) return;
+    setIsSyncingReport(true);
+    try {
+      const reports = await DataProvider.getClassBabReportsAsync(selectedCourse.id, babNumber);
+      setStatsModalData({
+        isOpen: true,
+        babNumber,
+        babTitle,
+        reports,
+      });
+    } finally {
+      setIsSyncingReport(false);
+    }
+  };
+
+  const handleExportBabExcel = async (
+    babNumber: number,
+    babTitle: string,
+    targetClass: string = 'Semua Kelas'
+  ) => {
+    if (!selectedCourse || isSyncingReport) return;
+    setDownloadBabMenu(null);
+    setIsSyncingReport(true);
+    try {
+      const reports = await DataProvider.getClassBabReportsAsync(
+        selectedCourse.id,
+        babNumber,
+        targetClass === 'Semua Kelas' ? undefined : targetClass
+      );
+      if (reports.length === 0) {
+        alert(
+          targetClass === 'Semua Kelas'
+            ? `Belum ada data nilai peserta didik pada BAB ${babNumber}.`
+            : `Belum ada data nilai peserta didik kelas ${targetClass} pada BAB ${babNumber}.`
+        );
+        return;
+      }
+      exportBabReportToExcel(
+        reports,
+        selectedCourse.title,
+        babTitle,
+        user?.name || selectedCourse.teacherName,
+        targetClass
+      );
+    } finally {
+      setIsSyncingReport(false);
+    }
+  };
 
   const toggleBabCollapse = (courseId: string, babNumber: number) => {
     const key = `${courseId}-${babNumber}`;
@@ -196,6 +255,7 @@ export default function TeacherDashboard() {
 
   useEffect(() => {
     loadData();
+    DataProvider.syncWithServer().catch(console.error);
     const currentUser = DataProvider.getCurrentUser();
 
     DataProvider.getCoursesAsync().then((serverCourses) => {
@@ -1082,17 +1142,30 @@ export default function TeacherDashboard() {
 
                           {/* Quick Actions inside this BAB */}
                           <div className="flex items-center gap-2 flex-wrap">
+                            {/* Statistik BAB Button */}
+                            <button
+                              type="button"
+                              disabled={isSyncingReport}
+                              onClick={() => handleOpenBabStats(bab.babNumber, bab.babTitle)}
+                              className="px-2.5 py-1 bg-[#e0f2fe] hover:bg-sky-200 neo-border-sm font-mono text-xs font-bold flex items-center gap-1 text-sky-950 shadow-sm disabled:opacity-60"
+                              title="Lihat Statistik Laporan Hasil Belajar Siswa per BAB"
+                            >
+                              <BarChart3 className="w-3.5 h-3.5 text-sky-700" />
+                              <span>{isSyncingReport ? 'Menyinkronkan...' : 'Statistik BAB'}</span>
+                            </button>
+
                             {/* Download Excel Button / Dropdown */}
                             {selectedCourse.targetClasses && selectedCourse.targetClasses.length > 1 ? (
                               <div className="relative">
                                 <button
                                   type="button"
+                                  disabled={isSyncingReport}
                                   onClick={() => setDownloadBabMenu(downloadBabMenu === bab.babNumber ? null : bab.babNumber)}
-                                  className="px-2.5 py-1 bg-emerald-400 hover:bg-emerald-300 neo-border-sm font-mono text-xs font-bold flex items-center gap-1.5 text-black shadow-sm"
+                                  className="px-2.5 py-1 bg-emerald-400 hover:bg-emerald-300 neo-border-sm font-mono text-xs font-bold flex items-center gap-1.5 text-black shadow-sm disabled:opacity-60"
                                   title="Pilih kelas atau unduh semua kelas (dipisahkan per sheet)"
                                 >
                                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                                  <span>Unduh Rekap BAB (Excel)</span>
+                                  <span>{isSyncingReport ? 'Memuat...' : 'Unduh Rekap BAB (Excel)'}</span>
                                   <ChevronDown className="w-3 h-3" />
                                 </button>
 
@@ -1108,21 +1181,7 @@ export default function TeacherDashboard() {
                                       </div>
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setDownloadBabMenu(null);
-                                          const reports = DataProvider.getClassBabReports(selectedCourse.id, bab.babNumber);
-                                          if (reports.length === 0) {
-                                            alert(`Belum ada data nilai peserta didik pada BAB ${bab.babNumber}.`);
-                                            return;
-                                          }
-                                          exportBabReportToExcel(
-                                            reports,
-                                            selectedCourse.title,
-                                            bab.babTitle,
-                                            user?.name || selectedCourse.teacherName,
-                                            'Semua Kelas'
-                                          );
-                                        }}
+                                        onClick={() => handleExportBabExcel(bab.babNumber, bab.babTitle, 'Semua Kelas')}
                                         className="w-full text-left px-3 py-2 hover:bg-emerald-50 font-bold flex items-center justify-between text-emerald-950 border-b border-zinc-100"
                                       >
                                         <span>📊 Semua Kelas (Pisah Sheet)</span>
@@ -1133,21 +1192,7 @@ export default function TeacherDashboard() {
                                         <button
                                           key={cls}
                                           type="button"
-                                          onClick={() => {
-                                            setDownloadBabMenu(null);
-                                            const reports = DataProvider.getClassBabReports(selectedCourse.id, bab.babNumber, cls);
-                                            if (reports.length === 0) {
-                                              alert(`Belum ada data nilai peserta didik kelas ${cls} pada BAB ${bab.babNumber}.`);
-                                              return;
-                                            }
-                                            exportBabReportToExcel(
-                                              reports,
-                                              selectedCourse.title,
-                                              bab.babTitle,
-                                              user?.name || selectedCourse.teacherName,
-                                              cls
-                                            );
-                                          }}
+                                          onClick={() => handleExportBabExcel(bab.babNumber, bab.babTitle, cls)}
                                           className="w-full text-left px-3 py-1.5 hover:bg-zinc-100 text-zinc-800 flex items-center gap-1.5"
                                         >
                                           <span>📁 Khusus Kelas {cls}</span>
@@ -1159,26 +1204,14 @@ export default function TeacherDashboard() {
                               </div>
                             ) : (
                               <button
-                                onClick={() => {
-                                  if (!selectedCourse) return;
-                                  const reports = DataProvider.getClassBabReports(selectedCourse.id, bab.babNumber);
-                                  if (reports.length === 0) {
-                                    alert(`Belum ada data nilai peserta didik pada BAB ${bab.babNumber}.`);
-                                    return;
-                                  }
-                                  exportBabReportToExcel(
-                                    reports,
-                                    selectedCourse.title,
-                                    bab.babTitle,
-                                    user?.name || selectedCourse.teacherName,
-                                    'Semua Kelas'
-                                  );
-                                }}
-                                className="px-2.5 py-1 bg-emerald-400 hover:bg-emerald-300 neo-border-sm font-mono text-xs font-bold flex items-center gap-1 text-black shadow-sm"
+                                type="button"
+                                disabled={isSyncingReport}
+                                onClick={() => handleExportBabExcel(bab.babNumber, bab.babTitle, 'Semua Kelas')}
+                                className="px-2.5 py-1 bg-emerald-400 hover:bg-emerald-300 neo-border-sm font-mono text-xs font-bold flex items-center gap-1 text-black shadow-sm disabled:opacity-60"
                                 title="Unduh Rekap Nilai & Capaian Belajar BAB dalam format Excel (.xlsx)"
                               >
                                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                                <span>Unduh Rekap BAB (Excel)</span>
+                                <span>{isSyncingReport ? 'Memuat...' : 'Unduh Rekap BAB (Excel)'}</span>
                               </button>
                             )}
                             <button
@@ -2755,6 +2788,19 @@ export default function TeacherDashboard() {
             setIsQuestionBuilderOpen(false);
           }}
           onClose={() => setIsQuestionBuilderOpen(false)}
+        />
+      )}
+
+      {/* MODAL STATISTIK LAPORAN HASIL BELAJAR PER BAB */}
+      {statsModalData && selectedCourse && (
+        <BabStatisticsModal
+          isOpen={statsModalData.isOpen}
+          onClose={() => setStatsModalData(null)}
+          reports={statsModalData.reports}
+          courseTitle={selectedCourse.title}
+          babTitle={statsModalData.babTitle}
+          babNumber={statsModalData.babNumber}
+          teacherName={user?.name || selectedCourse.teacherName}
         />
       )}
     </div>
