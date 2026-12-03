@@ -9,6 +9,7 @@ import { exportBabReportToExcel } from '@/lib/export/excelExporter';
 import { QuestionBuilderModal } from '@/components/teacher/QuestionBuilderModal';
 import { BabStatisticsModal } from '@/components/teacher/BabStatisticsModal';
 import { RichTextToolbar } from '@/components/ui/RichTextToolbar';
+import { RichTextContent } from '@/components/ui/RichTextContent';
 import { RetroWindow } from '@/components/ui/RetroWindow';
 import { RetroButton } from '@/components/ui/RetroButton';
 import { RetroBadge } from '@/components/ui/RetroBadge';
@@ -94,7 +95,10 @@ export default function TeacherDashboard() {
   const [videoUrl, setVideoUrl] = useState('');
   const [assignmentPrompt, setAssignmentPrompt] = useState('');
   const textContentRef = useRef<HTMLTextAreaElement>(null);
+  const fullScreenTextRef = useRef<HTMLTextAreaElement>(null);
   const assignmentPromptRef = useRef<HTMLTextAreaElement>(null);
+  const [isTextEditorFullScreen, setIsTextEditorFullScreen] = useState(false);
+  const [showFullScreenPreview, setShowFullScreenPreview] = useState(true);
   const [downloadBabMenu, setDownloadBabMenu] = useState<number | null>(null);
   const [collapsedBabs, setCollapsedBabs] = useState<Record<string, boolean>>({});
   const [isSyncingReport, setIsSyncingReport] = useState(false);
@@ -1717,18 +1721,19 @@ export default function TeacherDashboard() {
                           textareaRef={textContentRef}
                           value={textContent}
                           onChange={setTextContent}
+                          onToggleFullScreen={() => setIsTextEditorFullScreen(true)}
                         />
                         <textarea
                           ref={textContentRef}
-                          rows={6}
+                          rows={8}
                           required
-                          placeholder="Ketikkan materi ajar di sini... Gunakan tombol format di atas atau tekan Enter untuk membuat paragraf baru."
+                          placeholder="Ketikkan materi ajar di sini... Klik tombol 'Layar Penuh' di kanan atas toolbar agar lebih lega!"
                           value={textContent}
                           onChange={(e) => setTextContent(e.target.value)}
                           className="w-full p-2.5 neo-border-sm bg-white text-xs font-mono focus:bg-[#fffde6] focus:outline-none leading-relaxed"
                         />
                         <p className="text-[11px] text-zinc-600 font-sans">
-                          💡 Baris baru (Enter), huruf tebal (<strong>**teks**</strong>), miring (<em>*teks*</em>), dan garis bawah (<u>&lt;u&gt;teks&lt;/u&gt;</u>) akan otomatis tampil rapi di modul bacaan siswa.
+                          💡 Mendukung baris baru (Enter), <strong>**teks**</strong>, <em>*teks*</em>, <u>&lt;u&gt;teks&lt;/u&gt;</u>, serta <strong>Direct Link</strong> (tempel URL langsung atau klik tombol <code>Link</code>).
                         </p>
                       </div>
                     )}
@@ -2802,6 +2807,96 @@ export default function TeacherDashboard() {
           babNumber={statsModalData.babNumber}
           teacherName={user?.name || selectedCourse.teacherName}
         />
+      )}
+
+      {/* FULL DISPLAY EDITOR MATERI TEKS MANUAL */}
+      {isTextEditorFullScreen && (
+        <div className="fixed inset-0 z-[60] bg-[#fcfbf9] flex flex-col p-3 sm:p-5">
+          {/* Top Bar */}
+          <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-black flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 bg-[#008080] text-white neo-border-sm flex items-center justify-center">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] font-mono font-bold uppercase text-zinc-500 block">
+                  EDITOR LAYAR PENUH • TEKS MANUAL
+                </span>
+                <h3 className="font-black text-sm sm:text-base text-black">
+                  {title || 'Materi Pembelajaran Baru'}
+                </h3>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowFullScreenPreview(!showFullScreenPreview)}
+                className={`px-3 py-1.5 neo-border-sm font-mono font-bold text-xs flex items-center gap-1.5 transition-colors ${
+                  showFullScreenPreview ? 'bg-[#008080] text-white' : 'bg-white text-black hover:bg-zinc-100'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>{showFullScreenPreview ? 'Sembunyikan Pratinjau' : 'Tampilkan Pratinjau'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsTextEditorFullScreen(false)}
+                className="px-4 py-1.5 bg-[#ffde59] hover:bg-yellow-400 neo-border-sm font-mono font-black text-xs text-black flex items-center gap-1.5 shadow-sm"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Selesai &amp; Kembali</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Formatting Toolbar */}
+          <div className="pt-3">
+            <RichTextToolbar
+              textareaRef={fullScreenTextRef}
+              value={textContent}
+              onChange={setTextContent}
+              isFullScreen={true}
+              onToggleFullScreen={() => setIsTextEditorFullScreen(false)}
+            />
+          </div>
+
+          {/* Main Workspace: Editor + Optional Live Student Preview */}
+          <div
+            className={`flex-1 min-h-0 grid gap-4 pt-2 ${
+              showFullScreenPreview ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
+            <div className="flex flex-col min-h-0">
+              <div className="text-[11px] font-mono font-bold text-zinc-600 mb-1 uppercase">
+                Area Ketik Materi (Markdown &amp; Direct Link):
+              </div>
+              <textarea
+                ref={fullScreenTextRef}
+                value={textContent}
+                onChange={(e) => setTextContent(e.target.value)}
+                placeholder="Ketikkan materi ajar secara leluasa di sini..."
+                className="flex-1 w-full p-4 neo-border bg-white text-sm font-mono focus:bg-[#fffde6] focus:outline-none leading-relaxed resize-none"
+                autoFocus
+              />
+            </div>
+
+            {showFullScreenPreview && (
+              <div className="flex flex-col min-h-0">
+                <div className="text-[11px] font-mono font-bold text-teal-800 mb-1 uppercase">
+                  Pratinjau Tampilan di Halaman Siswa:
+                </div>
+                <div className="flex-1 overflow-y-auto p-5 neo-border bg-white">
+                  <RichTextContent
+                    content={textContent}
+                    defaultText="Pratinjau materi akan muncul di sini saat Anda mulai mengetik..."
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

@@ -4,6 +4,9 @@ import React from 'react';
 
 /**
  * Parses inline formatting:
+ * - Image URL: ![alt](https://...)
+ * - Markdown Link: [teks](https://...)
+ * - Bare URL: https://... or http://...
  * - Bold: **teks**, <b>teks</b>, <strong>teks</strong>
  * - Italic: *teks*, _teks_, <i>teks</i>, <em>teks</em>
  * - Underline: <u>teks</u>, __teks__
@@ -12,11 +15,64 @@ import React from 'react';
 export function renderFormattedInline(text: string): React.ReactNode {
   if (!text) return null;
 
-  const regex = /(<\/?b>|<\/?strong>|\*\*[^*]+?\*\*|<b>[\s\S]*?<\/b>|<strong>[\s\S]*?<\/strong>|<u>[\s\S]*?<\/u>|__[^_]+?__|<i>[\s\S]*?<\/i>|<em>[\s\S]*?<\/em>|\*[^*\n]+?\*|_[^_\n]+?_|`[^`]+?`)/g;
+  const regex = /(!\[[^\]]*?\]\(https?:\/\/[^\s)]+\)|\[[^\]]+?\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+|<\/?b>|<\/?strong>|\*\*[^*]+?\*\*|<b>[\s\S]*?<\/b>|<strong>[\s\S]*?<\/strong>|<u>[\s\S]*?<\/u>|__[^_]+?__|<i>[\s\S]*?<\/i>|<em>[\s\S]*?<\/em>|\*[^*\n]+?\*|_[^_\n]+?_|`[^`]+?`)/g;
 
   const parts = text.split(regex);
   return parts.map((part, index) => {
     if (!part) return null;
+
+    // Image via URL: ![alt](https://...)
+    const imgMatch = part.match(/^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (imgMatch) {
+      return (
+        <span key={index} className="block my-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={imgMatch[2]}
+            alt={imgMatch[1] || 'Gambar Materi'}
+            className="max-w-full h-auto neo-border-sm mx-auto"
+          />
+          {imgMatch[1] && (
+            <span className="block text-center text-xs font-mono text-zinc-500 mt-1">
+              {imgMatch[1]}
+            </span>
+          )}
+        </span>
+      );
+    }
+
+    // Markdown Link: [label](https://...)
+    const mdLinkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (mdLinkMatch) {
+      return (
+        <a
+          key={index}
+          href={mdLinkMatch[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-bold text-[#008080] underline decoration-2 underline-offset-2 hover:text-[#005959] break-all"
+        >
+          <span>{mdLinkMatch[1]}</span>
+          <span className="text-xs no-underline">↗</span>
+        </a>
+      );
+    }
+
+    // Bare URL: https://... or http://...
+    if (/^https?:\/\/[^\s<>()]+$/.test(part)) {
+      return (
+        <a
+          key={index}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-bold text-[#008080] underline decoration-2 underline-offset-2 hover:text-[#005959] break-all"
+        >
+          <span>{part}</span>
+          <span className="text-xs no-underline">↗</span>
+        </a>
+      );
+    }
 
     // Bold: **text** or <b>text</b> or <strong>text</strong>
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
