@@ -1619,6 +1619,39 @@ export default function TeacherDashboard() {
                             />
                           </div>
                         </div>
+                      ) : modalMode === 'edit' && babGroups.length > 1 ? (
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-bold text-zinc-700">
+                            Pindahkan Materi/Tugas ke BAB:
+                          </label>
+                          <select
+                            value={babNumberInput}
+                            onChange={(e) => {
+                              const newBabNum = Number(e.target.value);
+                              const targetBab = babGroups.find((b) => b.babNumber === newBabNum);
+                              if (targetBab) {
+                                setBabNumberInput(targetBab.babNumber);
+                                setBabTitleInput(targetBab.babTitle);
+                                setTargetSubChapterId('');
+                                const targetChapters = chapters.filter((c) => (c.babNumber || 1) === newBabNum);
+                                const maxOrderInTarget =
+                                  targetChapters.length > 0
+                                    ? Math.max(...targetChapters.map((c) => c.order_index))
+                                    : chapters.length > 0
+                                    ? Math.max(...chapters.map((c) => c.order_index))
+                                    : 0;
+                                setOrderIndex(maxOrderInTarget + 1);
+                              }
+                            }}
+                            className="w-full p-2 neo-border-sm bg-white font-bold text-xs focus:bg-[#fffde6] focus:outline-none"
+                          >
+                            {babGroups.map((b) => (
+                              <option key={b.babNumber} value={b.babNumber}>
+                                BAB {b.babNumber}: {b.babTitle.replace(/^BAB\s*\d+\s*:\s*/i, '')}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       ) : (
                         <div className="flex items-center gap-2">
                           <span className="bg-[#008080] text-white px-2 py-0.5 font-bold neo-border-sm">
