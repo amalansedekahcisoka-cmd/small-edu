@@ -909,8 +909,8 @@ export default function StudentDashboard() {
                           {!isBabCollapsed && (
                           <>
                           <div className="space-y-3">
-                            {bab.subChapters.map((sub) => {
-                              const renderChapterItem = (ch: Chapter, isAssignmentChild: boolean = false) => {
+                            {bab.subChapters.map((sub, subIdx) => {
+                              const renderChapterItem = (ch: Chapter, isAssignmentChild: boolean = false, localLabel?: string) => {
                                 const check = checkSequentialAccess(ch, chapters, progress);
                                 const chProg = progress?.chapters?.[ch.id];
                                 const isCompleted = chProg?.is_completed;
@@ -961,7 +961,7 @@ export default function StudentDashboard() {
                                               : 'bg-[#dfdbd2] text-zinc-500'
                                           }`}
                                         >
-                                          {ch.subChapterNumber || ch.order_index}
+                                          {ch.subChapterNumber || localLabel || ch.order_index}
                                         </div>
 
                                         <div className="space-y-1">
@@ -1071,10 +1071,10 @@ export default function StudentDashboard() {
 
                               return (
                                 <div key={sub.main.id} className="space-y-2">
-                                  {renderChapterItem(sub.main, false)}
-                                  {sub.assignments.map((asg) => (
+                                  {renderChapterItem(sub.main, false, String(subIdx + 1))}
+                                  {sub.assignments.map((asg, asgIdx) => (
                                     <div key={asg.id}>
-                                      {renderChapterItem(asg, true)}
+                                      {renderChapterItem(asg, true, `${subIdx + 1}.${asgIdx + 1}`)}
                                     </div>
                                   ))}
                                 </div>

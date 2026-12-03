@@ -48,6 +48,8 @@ import {
   ChevronDown,
   ChevronUp,
   BarChart3,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { useAuthGuard } from '@/hooks/useAuthGuard';
 
@@ -165,6 +167,32 @@ export default function TeacherDashboard() {
       ...prev,
       [key]: !prev[key],
     }));
+  };
+
+  const [isReordering, setIsReordering] = useState(false);
+
+  const handleSwapOrder = async (itemA: Chapter, itemB: Chapter) => {
+    if (!selectedCourse || isReordering) return;
+    setIsReordering(true);
+    try {
+      const orderA = itemA.order_index;
+      const orderB = itemB.order_index;
+      // Jika kebetulan order_index sama, bedakan dengan +1
+      const newOrderForA = orderB === orderA ? orderA + 1 : orderB;
+      const newOrderForB = orderA;
+
+      await Promise.all([
+        DataProvider.updateChapter(itemA.id, { order_index: newOrderForA }),
+        DataProvider.updateChapter(itemB.id, { order_index: newOrderForB }),
+      ]);
+
+      const updatedChapters = DataProvider.getChapters(selectedCourse.id);
+      setChapters(updatedChapters);
+      setNotification(`Urutan "${itemA.title}" berhasil dipindahkan.`);
+      setTimeout(() => setNotification(null), 3000);
+    } finally {
+      setIsReordering(false);
+    }
   };
 
   // Rentang Waktu Aktif State (Schedule Window)
@@ -1238,13 +1266,13 @@ export default function TeacherDashboard() {
                         {/* Sub-Chapters & Attached Assignments */}
                         {!isBabCollapsed && (
                         <div className="space-y-2.5">
-                          {bab.subChapters.map(({ main, assignments }) => (
+                          {bab.subChapters.map(({ main, assignments }, subIdx) => (
                             <div key={main.id} className="space-y-2">
                               {/* Sub-Bab Card */}
                               <div className="bg-white neo-border-sm p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-zinc-50/80 transition-colors">
                                 <div className="flex items-start gap-2.5 w-full sm:w-auto">
                                   <div className="w-7 h-7 bg-zinc-200 neo-border-sm flex items-center justify-center font-mono font-black text-xs shrink-0">
-                                    {main.order_index}
+                                    {subIdx + 1}
                                   </div>
                                   <div className="space-y-1">
                                     <div className="flex items-center gap-2 flex-wrap">
@@ -1294,7 +1322,25 @@ export default function TeacherDashboard() {
                                 </div>
 
                                 {/* Action buttons */}
-                                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center flex-wrap">
+                                  <button
+                                    type="button"
+                                    disabled={subIdx === 0 || isReordering}
+                                    onClick={() => handleSwapOrder(main, bab.subChapters[subIdx - 1].main)}
+                                    title="Pindah Naik"
+                                    className="p-1.5 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-35 neo-border-sm text-black"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={subIdx === bab.subChapters.length - 1 || isReordering}
+                                    onClick={() => handleSwapOrder(main, bab.subChapters[subIdx + 1].main)}
+                                    title="Pindah Turun"
+                                    className="p-1.5 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-35 neo-border-sm text-black"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
                                   <Link
                                     href={`/student/course/${selectedCourse.id}/chapter/${main.id}`}
                                     title="Pratinjau Siswa"
@@ -1329,7 +1375,7 @@ export default function TeacherDashboard() {
                               </div>
 
                               {/* Attached Assignments (Indented) */}
-                              {assignments.map((asg) => (
+                              {assignments.map((asg, asgIdx) => (
                                 <div
                                   key={asg.id}
                                   className="ml-6 sm:ml-10 bg-[#fffde6] neo-border-sm p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
@@ -1337,7 +1383,7 @@ export default function TeacherDashboard() {
                                   <div className="flex items-start gap-2.5">
                                     <div className="text-zinc-400 text-sm font-black shrink-0">↳</div>
                                     <div className="w-6 h-6 bg-emerald-700 text-white neo-border-sm flex items-center justify-center font-mono font-black text-[11px] shrink-0">
-                                      {asg.order_index}
+                                      {subIdx + 1}.{asgIdx + 1}
                                     </div>
                                     <div className="space-y-0.5">
                                       <div className="flex items-center gap-2 flex-wrap">
@@ -1368,6 +1414,24 @@ export default function TeacherDashboard() {
                                   </div>
 
                                   <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                    <button
+                                      type="button"
+                                      disabled={asgIdx === 0 || isReordering}
+                                      onClick={() => handleSwapOrder(asg, assignments[asgIdx - 1])}
+                                      title="Pindah Naik"
+                                      className="p-1 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-35 neo-border-sm text-black"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={asgIdx === assignments.length - 1 || isReordering}
+                                      onClick={() => handleSwapOrder(asg, assignments[asgIdx + 1])}
+                                      title="Pindah Turun"
+                                      className="p-1 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-35 neo-border-sm text-black"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
                                     <Link
                                       href={`/student/course/${selectedCourse.id}/chapter/${asg.id}`}
                                       title="Pratinjau Tugas"
@@ -1397,14 +1461,14 @@ export default function TeacherDashboard() {
                           ))}
 
                           {/* Standalone Assignments in this BAB */}
-                          {bab.standaloneAssignments.map((asg) => (
+                          {bab.standaloneAssignments.map((asg, sIdx) => (
                             <div
                               key={asg.id}
                               className="bg-[#fffde6] neo-border-sm p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
                             >
                               <div className="flex items-start gap-2.5">
                                 <div className="w-6 h-6 bg-emerald-700 text-white neo-border-sm flex items-center justify-center font-mono font-black text-[11px] shrink-0">
-                                  {asg.order_index}
+                                  {bab.subChapters.length + sIdx + 1}
                                 </div>
                                 <div className="space-y-0.5">
                                   <div className="flex items-center gap-2 flex-wrap">
@@ -1427,6 +1491,24 @@ export default function TeacherDashboard() {
                               </div>
 
                               <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                <button
+                                  type="button"
+                                  disabled={sIdx === 0 || isReordering}
+                                  onClick={() => handleSwapOrder(asg, bab.standaloneAssignments[sIdx - 1])}
+                                  title="Pindah Naik"
+                                  className="p-1 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-35 neo-border-sm text-black"
+                                >
+                                  <ArrowUp className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={sIdx === bab.standaloneAssignments.length - 1 || isReordering}
+                                  onClick={() => handleSwapOrder(asg, bab.standaloneAssignments[sIdx + 1])}
+                                  title="Pindah Turun"
+                                  className="p-1 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-35 neo-border-sm text-black"
+                                >
+                                  <ArrowDown className="w-3 h-3" />
+                                </button>
                                 <Link
                                   href={`/student/course/${selectedCourse.id}/chapter/${asg.id}`}
                                   title="Pratinjau Tugas"
@@ -1494,7 +1576,17 @@ export default function TeacherDashboard() {
                           <FolderOpen className="w-4 h-4 text-[#008080]" />
                           Induk BAB:
                         </span>
-                        <span className="text-[11px] text-zinc-600">Urutan Alur: #{orderIndex}</span>
+                        <label className="flex items-center gap-1.5 text-[11px] text-zinc-700 font-bold">
+                          <span>Urutan Alur Global: #</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={orderIndex}
+                            onChange={(e) => setOrderIndex(Math.max(1, Number(e.target.value)))}
+                            className="w-16 px-1.5 py-0.5 neo-border-sm bg-white text-xs font-mono font-black text-black"
+                            title="Ubah angka urutan alur belajar secara manual jika diperlukan"
+                          />
+                        </label>
                       </div>
 
                       {modalMode === 'new_bab' ? (
