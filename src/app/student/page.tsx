@@ -114,6 +114,7 @@ export default function StudentDashboard() {
       let allDone = true;
 
       cChapters.forEach((ch) => {
+        if (ch.isFrozen) return;
         const chProg = cProgress?.chapters?.[ch.id];
         const isDone = !!chProg?.is_completed;
         const isWaitingGrading = chProg?.status === 'waiting_grading';

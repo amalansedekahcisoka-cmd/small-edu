@@ -5,7 +5,7 @@ export interface SequentialCheckResult {
   reason?: string;
   previousChapter?: Chapter;
   previousProgress?: ChapterProgress;
-  lockType?: 'sequential' | 'not_started' | 'overdue' | 'cascade_overdue';
+  lockType?: 'sequential' | 'not_started' | 'overdue' | 'cascade_overdue' | 'frozen';
   overdueChapter?: Chapter;
 }
 
@@ -101,14 +101,24 @@ export function checkSequentialAccess(
   allChaptersSorted: Chapter[],
   userProgress: UserCourseProgress | null
 ): SequentialCheckResult {
+  // 0. CEK STATUS SELESAI / DIBEKUKAN GURU (isFrozen)
+  if (targetChapter.isFrozen) {
+    return {
+      canAccess: false,
+      reason: 'Materi atau tugas ini telah ditandai Selesai / Ditutup oleh Guru.',
+      lockType: 'frozen',
+    };
+  }
+
   // Urutkan bab berdasarkan order_index
   const sorted = [...allChaptersSorted].sort((a, b) => a.order_index - b.order_index);
 
   // 1. CEK KASSET KEDALUWARSA PADA BAB-BAB SEBELUMNYA
   // Jika ada bab sebelum target ini yang sudah deadline dan siswa tidak aktif menyelesaikannya,
-  // maka seluruh materi di bawahnya terkunci otomatis!
+  // maka seluruh materi di bawahnya terkunci otomatis! (Kecuali yang sudah ditandai Selesai / isFrozen oleh guru)
   for (const ch of sorted) {
     if (ch.order_index < targetChapter.order_index) {
+      if (ch.isFrozen) continue;
       const prog = userProgress?.chapters?.[ch.id];
       const isDone = !!prog?.is_completed;
       if (!isDone) {
@@ -154,9 +164,9 @@ export function checkSequentialAccess(
     return { canAccess: true };
   }
 
-  // Cari Bab N-1
-  const previousIndex = targetChapter.order_index - 1;
-  const previousChapter = sorted.find((ch) => ch.order_index === previousIndex);
+  // Cari Bab N-1 (lewati bab yang sudah ditandai Selesai / isFrozen oleh guru)
+  const activeBeforeTarget = sorted.filter((ch) => ch.order_index < targetChapter.order_index && !ch.isFrozen);
+  const previousChapter = activeBeforeTarget[activeBeforeTarget.length - 1];
 
   if (!previousChapter) {
     return { canAccess: true };

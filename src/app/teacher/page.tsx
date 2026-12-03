@@ -195,6 +195,53 @@ export default function TeacherDashboard() {
     }
   };
 
+  const handleToggleBabFinished = async (babNumber: number, markFinished: boolean) => {
+    if (!selectedCourse || isReordering) return;
+    const targetChapters = chapters.filter((c) => (c.babNumber || 1) === babNumber);
+    if (targetChapters.length === 0) return;
+
+    setIsReordering(true);
+    try {
+      await Promise.all(
+        targetChapters.map((c) => DataProvider.updateChapter(c.id, { isFrozen: markFinished }))
+      );
+      const updatedChapters = DataProvider.getChapters(selectedCourse.id);
+      setChapters(updatedChapters);
+      const babKey = `${selectedCourse.id}-${babNumber}`;
+      setCollapsedBabs((prev) => ({
+        ...prev,
+        [babKey]: markFinished,
+      }));
+      setNotification(
+        markFinished
+          ? `BAB ${babNumber} ditandai Selesai & dilipat.`
+          : `BAB ${babNumber} diaktifkan kembali.`
+      );
+      setTimeout(() => setNotification(null), 3000);
+    } finally {
+      setIsReordering(false);
+    }
+  };
+
+  const handleToggleChapterFinished = async (ch: Chapter) => {
+    if (!selectedCourse || isReordering) return;
+    const nextFrozen = !ch.isFrozen;
+    setIsReordering(true);
+    try {
+      await DataProvider.updateChapter(ch.id, { isFrozen: nextFrozen });
+      const updatedChapters = DataProvider.getChapters(selectedCourse.id);
+      setChapters(updatedChapters);
+      setNotification(
+        nextFrozen
+          ? `"${ch.title}" ditandai Selesai.`
+          : `"${ch.title}" diaktifkan kembali.`
+      );
+      setTimeout(() => setNotification(null), 3000);
+    } finally {
+      setIsReordering(false);
+    }
+  };
+
   // Rentang Waktu Aktif State (Schedule Window)
   const [scheduleEnabled, setScheduleEnabled] = useState<boolean>(false);
   const [scheduleStartDate, setScheduleStartDate] = useState<string>('');
@@ -1134,13 +1181,25 @@ export default function TeacherDashboard() {
                   <div className="space-y-4">
                     {babGroups.map((bab) => {
                       const babKey = `${selectedCourse.id}-${bab.babNumber}`;
-                      const isBabCollapsed = !!collapsedBabs[babKey];
-                      const totalItemsInBab =
-                        bab.subChapters.reduce((sum, s) => sum + 1 + s.assignments.length, 0) +
-                        bab.standaloneAssignments.length;
+                      const babAllItems = [
+                        ...bab.subChapters.flatMap((s) => [s.main, ...s.assignments]),
+                        ...bab.standaloneAssignments,
+                      ];
+                      const isBabFinished =
+                        babAllItems.length > 0 && babAllItems.every((item) => !!item.isFrozen);
+                      const isBabCollapsed =
+                        collapsedBabs[babKey] !== undefined
+                          ? collapsedBabs[babKey]
+                          : isBabFinished;
+                      const totalItemsInBab = babAllItems.length;
 
                       return (
-                      <div key={bab.babTitle} className="bg-[#fcfbf9] neo-border p-4 space-y-3">
+                      <div
+                        key={bab.babTitle}
+                        className={`neo-border p-4 space-y-3 transition-colors ${
+                          isBabFinished ? 'bg-zinc-100 opacity-90' : 'bg-[#fcfbf9]'
+                        }`}
+                      >
                         {/* Header BAB */}
                         <div className={`flex items-center justify-between flex-wrap gap-2 ${!isBabCollapsed ? 'pb-2 border-b-2 border-black' : ''}`}>
                           <button
@@ -1149,17 +1208,26 @@ export default function TeacherDashboard() {
                             className="flex items-center gap-2.5 text-left group cursor-pointer"
                             title={isBabCollapsed ? 'Klik untuk membuka isi BAB' : 'Klik untuk melipat isi BAB'}
                           >
-                            <div className="w-8 h-8 bg-[#008080] text-white neo-border-sm flex items-center justify-center font-mono font-black text-sm shrink-0">
+                            <div
+                              className={`w-8 h-8 text-white neo-border-sm flex items-center justify-center font-mono font-black text-sm shrink-0 ${
+                                isBabFinished ? 'bg-zinc-600' : 'bg-[#008080]'
+                              }`}
+                            >
                               B{bab.babNumber}
                             </div>
                             <div>
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="text-[10px] font-mono font-bold uppercase text-zinc-500">
                                   BAB KE-{bab.babNumber}
                                 </span>
                                 <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 bg-zinc-200 text-zinc-700 neo-border-sm">
                                   {totalItemsInBab} Item
                                 </span>
+                                {isBabFinished && (
+                                  <span className="text-[10px] font-mono font-black px-1.5 py-0.2 bg-emerald-600 text-white neo-border-sm">
+                                    SELESAI
+                                  </span>
+                                )}
                               </div>
                               <h3 className="font-black text-sm sm:text-base text-black group-hover:text-[#008080] transition-colors flex items-center gap-1.5">
                                 <span>{bab.babTitle}</span>
@@ -1174,6 +1242,34 @@ export default function TeacherDashboard() {
 
                           {/* Quick Actions inside this BAB */}
                           <div className="flex items-center gap-2 flex-wrap">
+                            {/* Tombol Selesai / Aktifkan Kembali BAB */}
+                            <button
+                              type="button"
+                              disabled={isReordering}
+                              onClick={() => handleToggleBabFinished(bab.babNumber, !isBabFinished)}
+                              className={`px-2.5 py-1 neo-border-sm font-mono text-xs font-bold flex items-center gap-1 shadow-sm disabled:opacity-60 ${
+                                isBabFinished
+                                  ? 'bg-amber-300 hover:bg-amber-200 text-black'
+                                  : 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                              }`}
+                              title={
+                                isBabFinished
+                                  ? 'Aktifkan kembali seluruh materi & tugas di BAB ini'
+                                  : 'Tandai BAB ini sudah selesai & bekukan sementara'
+                              }
+                            >
+                              {isBabFinished ? (
+                                <>
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                  <span>Aktifkan</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Selesai</span>
+                                </>
+                              )}
+                            </button>
                             {/* Statistik BAB Button */}
                             <button
                               type="button"
@@ -1358,6 +1454,20 @@ export default function TeacherDashboard() {
                                     <span>+ Tugas</span>
                                   </button>
                                   <button
+                                    type="button"
+                                    disabled={isReordering}
+                                    onClick={() => handleToggleChapterFinished(main)}
+                                    title={main.isFrozen ? 'Aktifkan kembali Sub-Bab ini' : 'Tandai Sub-Bab ini Selesai'}
+                                    className={`p-1.5 px-2 neo-border-sm font-mono text-xs font-bold flex items-center gap-1 ${
+                                      main.isFrozen
+                                        ? 'bg-amber-300 hover:bg-amber-200 text-black'
+                                        : 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                                    }`}
+                                  >
+                                    {main.isFrozen ? <RefreshCw className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                                    <span>{main.isFrozen ? 'Aktifkan' : 'Selesai'}</span>
+                                  </button>
+                                  <button
                                     onClick={() => handleOpenEditModal(main)}
                                     title="Edit Sub-Bab"
                                     className="p-1.5 bg-[#008080] hover:bg-[#006666] neo-border-sm text-white"
@@ -1441,6 +1551,20 @@ export default function TeacherDashboard() {
                                       <span>Pratinjau</span>
                                     </Link>
                                     <button
+                                      type="button"
+                                      disabled={isReordering}
+                                      onClick={() => handleToggleChapterFinished(asg)}
+                                      title={asg.isFrozen ? 'Aktifkan kembali Tugas ini' : 'Tandai Tugas ini Selesai'}
+                                      className={`p-1 px-1.5 neo-border-sm font-mono text-[10px] font-bold flex items-center gap-1 ${
+                                        asg.isFrozen
+                                          ? 'bg-amber-300 hover:bg-amber-200 text-black'
+                                          : 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                                      }`}
+                                    >
+                                      {asg.isFrozen ? <RefreshCw className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
+                                      <span>{asg.isFrozen ? 'Aktifkan' : 'Selesai'}</span>
+                                    </button>
+                                    <button
                                       onClick={() => handleOpenEditModal(asg)}
                                       title="Edit Tugas"
                                       className="p-1 bg-[#008080] hover:bg-[#006666] neo-border-sm text-white"
@@ -1517,6 +1641,20 @@ export default function TeacherDashboard() {
                                   <Eye className="w-3 h-3" />
                                   <span>Pratinjau</span>
                                 </Link>
+                                <button
+                                  type="button"
+                                  disabled={isReordering}
+                                  onClick={() => handleToggleChapterFinished(asg)}
+                                  title={asg.isFrozen ? 'Aktifkan kembali Tugas ini' : 'Tandai Tugas ini Selesai'}
+                                  className={`p-1 px-1.5 neo-border-sm font-mono text-[10px] font-bold flex items-center gap-1 ${
+                                    asg.isFrozen
+                                      ? 'bg-amber-300 hover:bg-amber-200 text-black'
+                                      : 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                                  }`}
+                                >
+                                  {asg.isFrozen ? <RefreshCw className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
+                                  <span>{asg.isFrozen ? 'Aktifkan' : 'Selesai'}</span>
+                                </button>
                                 <button
                                   onClick={() => handleOpenEditModal(asg)}
                                   title="Edit Tugas"

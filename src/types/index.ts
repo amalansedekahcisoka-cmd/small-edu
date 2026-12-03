@@ -135,6 +135,7 @@ export interface Chapter {
   assignmentPrompt?: string;
   instructions?: string;
   questions?: Question[];
+  isFrozen?: boolean; // Ditandai selesai / dibekukan oleh guru
 }
 
 export interface CourseStarSettings {
